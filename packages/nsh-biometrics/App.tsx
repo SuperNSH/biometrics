@@ -1,7 +1,6 @@
 import { mount, signal, Text, View } from "nsh";
 import { type AvailabilityState, BiometricsError, LocalAuth, useBiometricAvailability } from "./src";
 
-/** The device's own authentication, through the Rust crate. */
 const auth = new LocalAuth();
 
 const message = signal("nothing yet");

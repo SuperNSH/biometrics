@@ -1,5 +1,3 @@
-//! A backend with scripted answers. Tests use it, and so can an app that runs without a sensor.
-
 use std::{
     future::ready,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
@@ -11,10 +9,6 @@ use crate::{
     options::{AuthOptions, BiometricType},
 };
 
-/// A backend whose answers the test sets, and whose prompt the test finishes.
-///
-/// Like the platform prompts, a cancel does not finish the prompt: the test answers it, as the
-/// system would. Clones share one state.
 #[derive(Clone)]
 pub struct FakeBackend {
     state: Arc<Mutex<FakeState>>,
@@ -34,14 +28,12 @@ struct FakeState {
 }
 
 impl Default for FakeBackend {
-    /// A device with a lock screen and one face, enrolled.
     fn default() -> Self {
         Self::new()
     }
 }
 
 impl FakeBackend {
-    /// A device with a lock screen and an enrolled face.
     pub fn new() -> Self {
         Self {
             state: Arc::new(Mutex::new(FakeState {
@@ -63,32 +55,26 @@ impl FakeBackend {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Sets what `is_device_supported` answers.
     pub fn set_device_supported(&self, answer: Result<bool, BiometricsError>) {
         self.lock().device_supported = answer;
     }
 
-    /// Sets what `can_check_biometrics` answers.
     pub fn set_can_check_biometrics(&self, answer: Result<bool, BiometricsError>) {
         self.lock().can_check = answer;
     }
 
-    /// Sets what `available_biometrics` answers.
     pub fn set_available_biometrics(&self, answer: Result<Vec<BiometricType>, BiometricsError>) {
         self.lock().biometrics = answer;
     }
 
-    /// Makes the next prompt fail to start with `error`, as a platform does when it cannot show one.
     pub fn fail_next_prompt(&self, error: BiometricsError) {
         self.lock().next_start_error = Some(error);
     }
 
-    /// Whether a prompt is waiting for its answer.
     pub fn prompt_pending(&self) -> bool {
         self.lock().waiting.is_some()
     }
 
-    /// Answers the waiting prompt. Returns `false` when none waits.
     pub fn finish_prompt(&self, answer: Result<bool, BiometricsError>) -> bool {
         let waiting = self.lock().waiting.take();
         match waiting {
@@ -100,27 +86,22 @@ impl FakeBackend {
         }
     }
 
-    /// How many prompts were started.
     pub fn prompts_started(&self) -> usize {
         self.lock().prompts
     }
 
-    /// How many times a prompt was asked to cancel.
     pub fn cancels(&self) -> usize {
         self.lock().cancels
     }
 
-    /// How many times the device support was read.
     pub fn support_reads(&self) -> usize {
         self.lock().support_reads
     }
 
-    /// The reason the last prompt showed.
     pub fn last_reason(&self) -> Option<String> {
         self.lock().last_reason.clone()
     }
 
-    /// The polkit action the last prompt named.
     pub fn last_polkit_action(&self) -> Option<String> {
         self.lock().last_polkit_action.clone()
     }

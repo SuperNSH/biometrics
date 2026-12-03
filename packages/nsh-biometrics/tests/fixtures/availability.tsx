@@ -7,9 +7,7 @@ import {
   useBiometricAvailability,
 } from "../../src";
 
-/** How many times the device support was read. A signal, so the screen shows it. */
 const reads = signal(0);
-// Counted outside the signal: reading it in the check would subscribe the check's effect to it.
 let readCount = 0;
 const backend = memoryBackend({
   deviceSupported: true,
@@ -22,7 +20,6 @@ const backend = memoryBackend({
 });
 const auth = new LocalAuth({ backend });
 const mounted = signal(true);
-// The handle escapes its component on purpose: the test refreshes it after the component went.
 let handle: BiometricAvailability | null = null;
 
 function describe(state: AvailabilityState): string {
@@ -36,7 +33,6 @@ function Reader() {
   const availability = useBiometricAvailability({ auth });
   handle = availability;
   let runs = 0;
-  // The line counts its own runs, so a test sees whether a read ran the binding again.
   const line = () => {
     runs += 1;
     return `${describe(availability.state())} runs ${runs}`;

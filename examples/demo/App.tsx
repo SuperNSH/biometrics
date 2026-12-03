@@ -1,10 +1,8 @@
 import { mount, signal, Text, View } from "nsh";
 import { BiometricsError, LocalAuth, useBiometricAvailability } from "../../packages/nsh-biometrics/src";
 
-/** The device's own authentication, through the Rust crate. */
 const auth = new LocalAuth();
 
-/** What the last press showed: the answer, or the error's code. */
 const result = signal("Not checked yet");
 
 function codeOf(error: unknown): string {

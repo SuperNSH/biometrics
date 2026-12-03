@@ -1,5 +1,3 @@
-//! `LocalAuth` through the fake backend: one prompt at a time, one answer per call, cancellation.
-
 use std::{
     future::{Future, ready},
     sync::{Arc, Mutex, MutexGuard, PoisonError},
@@ -19,7 +17,6 @@ fn run<F: Future>(future: F) -> F::Output {
         .block_on(future)
 }
 
-/// Yields until `ready` holds, so a spawned call has reached its prompt.
 async fn settle(ready: impl Fn() -> bool) {
     for _ in 0..1000 {
         if ready() {
@@ -30,7 +27,6 @@ async fn settle(ready: impl Fn() -> bool) {
     panic!("the prompt never started");
 }
 
-/// Starts an authentication on its own task, and waits until its prompt is up.
 async fn start_prompt(
     auth: &LocalAuth,
     fake: &FakeBackend,
@@ -125,7 +121,6 @@ fn a_call_resolves_once_with_the_system_answer() {
         let passed = start_prompt(&auth, &fake).await;
         assert!(fake.finish_prompt(Ok(true)));
         assert_eq!(passed.await.unwrap(), Ok(true));
-        // A second answer to a finished prompt has nothing to resolve.
         assert!(!fake.finish_prompt(Ok(false)));
 
         let declined = start_prompt(&auth, &fake).await;
@@ -145,7 +140,6 @@ fn stop_resolves_the_call_as_cancelled_and_the_late_answer_is_ignored() {
         assert_eq!(error.kind(), ErrorKind::Cancelled);
         assert_eq!(fake.cancels(), 1);
 
-        // The system still shows the prompt until it answers, so a new call waits for that answer.
         let refused = auth
             .authenticate("Again", &AuthOptions::default())
             .await
@@ -237,7 +231,6 @@ fn a_zero_timeout_is_refused_without_a_prompt() {
     });
 }
 
-// `AuthOptions` is non-exhaustive, so a test outside the crate sets its fields one by one.
 #[test]
 #[allow(clippy::field_reassign_with_default)]
 fn the_reason_and_the_polkit_action_reach_the_backend() {
@@ -279,8 +272,6 @@ fn the_device_queries_pass_through_the_backend() {
     });
 }
 
-/// A backend that keeps every prompt's callback instead of one slot, so an answer can still be
-/// fired long after its prompt lost the gate — the case `FakeBackend` cannot stage.
 #[derive(Clone)]
 struct LateAnswerBackend {
     dones: Arc<Mutex<Vec<PromptDone>>>,
@@ -297,12 +288,10 @@ impl LateAnswerBackend {
         self.dones.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// How many prompts were started.
     fn prompts_started(&self) -> usize {
         self.lock().len()
     }
 
-    /// Answers one prompt by start order, however old, and forgets its callback.
     fn answer(&self, prompt: usize, answer: Result<bool, BiometricsError>) {
         let done = self.lock().remove(prompt);
         done(answer);
@@ -337,7 +326,6 @@ impl Backend for LateAnswerBackend {
     fn cancel_prompt(&self) {}
 }
 
-/// The options with the opt-in timeout. `AuthOptions` is non-exhaustive, so fields are set one by one.
 #[allow(clippy::field_reassign_with_default)]
 fn options_with_timeout(timeout: Duration) -> AuthOptions {
     let mut options = AuthOptions::default();
@@ -345,7 +333,6 @@ fn options_with_timeout(timeout: Duration) -> AuthOptions {
     options
 }
 
-/// Starts an authentication on its own task; the test settles on its own backend signal.
 fn spawn_call(
     auth: &LocalAuth,
     options: &AuthOptions,
@@ -383,7 +370,6 @@ fn the_gate_is_freed_after_a_timeout_and_the_next_call_succeeds() {
             "ERR_BIOMETRICS_TIMEOUT"
         );
 
-        // The timeout freed the gate: the next prompt starts and answers, with time still paused.
         let second = spawn_call(&auth, &AuthOptions::default());
         settle(|| backend.prompts_started() == 2).await;
         backend.answer(1, Ok(true));
@@ -407,14 +393,12 @@ fn a_very_late_answer_after_a_timeout_does_not_disturb_the_next_call() {
 
         let second = spawn_call(&auth, &AuthOptions::default());
         settle(|| backend.prompts_started() == 2).await;
-        // The stale answer arrives while the newer call owns the gate, and must be dropped whole.
         backend.answer(0, Ok(true));
         let refused = auth
             .authenticate("Again", &AuthOptions::default())
             .await
             .unwrap_err();
         assert_eq!(refused.kind(), ErrorKind::InProgress);
-        // Only the newer prompt's own answer resolves it, and it keeps its gate the whole time.
         backend.answer(0, Ok(false));
         assert_eq!(second.await.unwrap(), Ok(false));
     });

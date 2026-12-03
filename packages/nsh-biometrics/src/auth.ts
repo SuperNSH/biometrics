@@ -3,7 +3,6 @@ import { asBiometricsError, biometricsError, type BiometricsError } from "./erro
 import { rustBackend } from "./rust";
 import type { AuthOptions, BiometricType } from "./options";
 
-/** The arguments of `authenticate`, with local_auth's names. */
 export interface AuthenticateArgs {
   localizedReason: string;
   options?: AuthOptions;
@@ -11,11 +10,6 @@ export interface AuthenticateArgs {
 
 type Outcome = { ok: true; value: boolean } | { ok: false; error: BiometricsError };
 
-/**
- * Authentication with the device's biometrics or credentials, as `local_auth` names it. It runs
- * on the Rust crate unless it is given another backend. One prompt runs at a time, and each call
- * resolves exactly once.
- */
 export class LocalAuth {
   private readonly backend: AuthBackend;
   private busy = false;
@@ -37,12 +31,6 @@ export class LocalAuth {
     return this.backend.getAvailableBiometrics();
   }
 
-  /**
-   * Shows the prompt. Resolves `true` when the user passed, `false` when they failed. A cancel,
-   * a lockout, a timeout or no enrollment rejects with a `BiometricsError` that has its code. A
-   * second call while one runs rejects with `ERR_BIOMETRICS_IN_PROGRESS`, and a zero or invalid
-   * `timeoutMs` with `ERR_BIOMETRICS_INVALID_ARGUMENT`.
-   */
   authenticate({ localizedReason, options = {} }: AuthenticateArgs): Promise<boolean> {
     if (localizedReason.trim() === "" || (options.timeoutMs !== undefined && !(options.timeoutMs > 0))) {
       return Promise.reject(biometricsError("ERR_BIOMETRICS_INVALID_ARGUMENT"));
@@ -65,7 +53,6 @@ export class LocalAuth {
       this.waiting = settle;
       if (options.timeoutMs !== undefined) {
         timer = setTimeout(() => {
-          // Stop keeps the gate closed until the backend answers, so only an owned gate frees here.
           if (this.waiting === settle) {
             this.busy = false;
             this.waiting = null;
@@ -77,10 +64,8 @@ export class LocalAuth {
       try {
         prompt = this.backend.authenticate(localizedReason, options);
       } catch (error: unknown) {
-        // A backend may throw before returning its promise; that rejects the call like any failure.
         prompt = Promise.reject(error);
       }
-      // The backend answer frees the gate unless a newer call owns it now.
       const answerFreesGate = () => this.waiting === settle || this.waiting === null;
       prompt.then(
         (value) => {
@@ -95,10 +80,6 @@ export class LocalAuth {
     });
   }
 
-  /**
-   * Cancels the running prompt. The pending `authenticate` rejects with `ERR_BIOMETRICS_CANCELLED`.
-   * Resolves `true` when a prompt was running. The system may still show it until it answers.
-   */
   async stopAuthentication(): Promise<boolean> {
     const busy = this.busy;
     const waiting = this.waiting;

@@ -1,10 +1,3 @@
-//! Android: `BiometricManager` answers availability over JNI, and robius shows the prompt.
-//!
-//! NSH does not start `ndk-context`, which robius reads for its Java context. So this module finds
-//! the VM through `libnativehelper` and the application through `ActivityThread`, and hands both to
-//! `ndk-context` once. The manifest must declare `android.permission.USE_BIOMETRIC`, which the app's
-//! `nsh.json` `android.permissions` adds (NSH 0.7.1).
-
 use std::{
     ffi::c_void,
     panic::{AssertUnwindSafe, catch_unwind},
@@ -26,18 +19,13 @@ use crate::{
 
 pub(crate) struct NativeBackend;
 
-/// `BiometricManager.Authenticators.BIOMETRIC_STRONG` and `BIOMETRIC_WEAK`.
 const BIOMETRIC_STRONG: jint = 0x000F;
 const BIOMETRIC_WEAK: jint = 0x00FF;
-/// `BiometricManager.BIOMETRIC_SUCCESS`.
 const BIOMETRIC_SUCCESS: jint = 0;
-/// `canAuthenticate(int)` exists from API 30; below it only the no-argument form does.
 const SDK_WITH_AUTHENTICATORS: jint = 30;
 
-/// `JNI_GetCreatedJavaVMs`, found by name in `libnativehelper`.
 type GetCreatedVms = unsafe extern "C" fn(*mut *mut jni::sys::JavaVM, jsize, *mut jsize) -> jint;
 
-/// Set once `ndk-context` holds the VM and the application. It can be set only once.
 static CONTEXT: Mutex<bool> = Mutex::new(false);
 
 impl From<jni::errors::Error> for BiometricsError {
@@ -46,7 +34,6 @@ impl From<jni::errors::Error> for BiometricsError {
     }
 }
 
-/// The VM of this process. An NSH app has no JVM of its own, so it is found through the runtime's library.
 fn find_vm() -> Result<*mut jni::sys::JavaVM, BiometricsError> {
     // SAFETY: the names are valid C strings, and the symbol is called with the signature the JNI specification gives it.
     unsafe {
@@ -68,7 +55,6 @@ fn find_vm() -> Result<*mut jni::sys::JavaVM, BiometricsError> {
     }
 }
 
-/// Runs `work` on this thread, attached to the VM.
 fn attached<R>(
     work: impl FnOnce(&mut Env<'_>) -> Result<R, BiometricsError>,
 ) -> Result<R, BiometricsError> {
@@ -77,8 +63,6 @@ fn attached<R>(
     unsafe { JavaVM::from_raw(vm) }.attach_current_thread(work)
 }
 
-/// The application, which is a context for the framework's `BiometricPrompt` and `BiometricManager`.
-/// Null before the runtime has created it.
 fn application<'local>(env: &mut Env<'local>) -> Result<JObject<'local>, BiometricsError> {
     let application = env
         .call_static_method(
@@ -94,8 +78,6 @@ fn application<'local>(env: &mut Env<'local>) -> Result<JObject<'local>, Biometr
     Ok(application)
 }
 
-/// Gives `ndk-context` the VM and the application, once, so robius can reach Java. A context another
-/// runtime installed already is adopted untouched.
 fn ensure_context() -> Result<(), BiometricsError> {
     let mut ready = CONTEXT
         .lock()
@@ -103,9 +85,6 @@ fn ensure_context() -> Result<(), BiometricsError> {
     if *ready {
         return Ok(());
     }
-    // `ndk-context` has no try-get and asserts on a second initialization, and its getter panics
-    // while nothing is installed, so the probe is the only way to tell an existing context apart.
-    // The probe panics once on a fresh process; a silent hook keeps that out of the log.
     let previous = std::panic::take_hook();
     std::panic::set_hook(Box::new(|_| {}));
     let probe = catch_unwind(AssertUnwindSafe(ndk_context::android_context));
@@ -117,7 +96,6 @@ fn ensure_context() -> Result<(), BiometricsError> {
     let vm = find_vm()?;
     let context = attached(|env| {
         let app = application(env)?;
-        // The global reference lives as long as the process, which is what `ndk-context` assumes.
         let global = env.new_global_ref(app)?;
         Ok::<_, BiometricsError>(global.into_raw().cast::<c_void>())
     })?;
@@ -127,7 +105,6 @@ fn ensure_context() -> Result<(), BiometricsError> {
     Ok(())
 }
 
-/// Runs `work` on the blocking pool, attached to the VM, and answers with its result.
 async fn query<R: Send + 'static>(
     work: impl FnOnce(&mut Env<'_>) -> Result<R, BiometricsError> + Send + 'static,
 ) -> Result<R, BiometricsError> {
@@ -162,7 +139,6 @@ fn sdk_int(env: &mut Env<'_>) -> Result<jint, BiometricsError> {
         .i()?)
 }
 
-/// `BiometricManager.canAuthenticate` for `authenticators`, or the no-argument form below API 30.
 fn status(
     env: &mut Env<'_>,
     manager: &JObject<'_>,
@@ -184,7 +160,6 @@ fn status(
     }
 }
 
-/// Whether a biometric is enrolled and usable, by any class.
 fn enrolled(env: &mut Env<'_>, context: &JObject<'_>) -> Result<bool, BiometricsError> {
     let manager = system_service(env, context, "biometric")?;
     Ok(status(env, &manager, BIOMETRIC_WEAK)? == BIOMETRIC_SUCCESS)

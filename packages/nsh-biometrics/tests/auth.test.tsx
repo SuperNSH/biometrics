@@ -7,7 +7,6 @@ import {
   type BiometricsErrorCode,
 } from "../src";
 
-/** Lets the answer of a finished backend call reach the gate, which frees itself a microtask later. */
 async function delivered(): Promise<void> {
   for (let turn = 0; turn < 4; turn += 1) await Promise.resolve();
 }
@@ -55,7 +54,6 @@ test("stop resolves the call as cancelled, and a late answer is ignored", async 
   await expect(first).rejects.toMatchObject({ code: "ERR_BIOMETRICS_CANCELLED" });
   expect(backend.cancels()).toBe(1);
 
-  // The system still shows the prompt until it answers, so a new call waits for that answer.
   await expect(auth.authenticate({ localizedReason: "Again" })).rejects.toMatchObject({
     code: "ERR_BIOMETRICS_IN_PROGRESS",
   });
@@ -82,7 +80,6 @@ test("a timeout resolves with the code and the gate recovers", async () => {
 });
 
 test("a late finishPrompt after a timeout does not disturb the newer call", async () => {
-  // One resolver per authenticate, in call order, so a timed-out prompt can answer late.
   const answers: Array<(passed: boolean) => void> = [];
   const backend: AuthBackend = {
     isDeviceSupported: async () => true,

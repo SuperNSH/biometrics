@@ -1,4 +1,3 @@
-/** The codes a biometrics rejection carries. Apps match on `code`. */
 export type BiometricsErrorCode =
   | "ERR_BIOMETRICS_NOT_AVAILABLE"
   | "ERR_BIOMETRICS_NOT_ENROLLED"
@@ -12,7 +11,6 @@ export type BiometricsErrorCode =
   | "ERR_BIOMETRICS_BACKEND"
   | "ERR_BIOMETRICS_INVALID_ARGUMENT";
 
-/** Same wording as the Rust crate's messages. None holds the reason text. */
 const MESSAGES: Record<BiometricsErrorCode, string> = {
   ERR_BIOMETRICS_NOT_AVAILABLE: "Biometrics and device credentials are not available on this device.",
   ERR_BIOMETRICS_NOT_ENROLLED: "No biometric is enrolled. Add one in the system settings.",
@@ -30,7 +28,6 @@ const MESSAGES: Record<BiometricsErrorCode, string> = {
 
 const KNOWN = new Set<string>(Object.keys(MESSAGES));
 
-/** A rejection of the biometrics API. `code` is the stable name; the message says what to do. */
 export class BiometricsError extends Error {
   readonly code: BiometricsErrorCode;
 
@@ -41,16 +38,10 @@ export class BiometricsError extends Error {
   }
 }
 
-/** The error for a known code. */
 export function biometricsError(code: BiometricsErrorCode): BiometricsError {
   return new BiometricsError(code);
 }
 
-/**
- * Turns whatever the native side or a host threw into a coded `BiometricsError`. A host's
- * rejection carries `ERR_NSH_HOST_ERROR`, and its message starts with the code, as
- * `ERR_BIOMETRICS_CANCELLED: text`. Anything unknown is a backend failure.
- */
 export function asBiometricsError(error: unknown): BiometricsError {
   if (error instanceof BiometricsError) return error;
   const raw = (error ?? {}) as { code?: unknown; message?: unknown };

@@ -1,8 +1,3 @@
-//! The prompt, from `robius-authentication`, shared by the platforms that have one.
-//!
-//! robius answers through a callback and has no way to cancel a prompt, so a cancelled call is
-//! answered by `LocalAuth` and the late answer is dropped. `docs/parity.md` lists this.
-
 use std::sync::{Mutex, PoisonError};
 
 use robius_authentication as robius;
@@ -13,7 +8,6 @@ use crate::{
     options::{AuthOptions, BiometricStrength},
 };
 
-/// Runs `work` on the blocking pool, so a platform call never waits on the engine thread.
 pub(crate) async fn off_engine<R: Send + 'static>(
     work: impl FnOnce() -> R + Send + 'static,
 ) -> Result<R, BiometricsError> {
@@ -22,7 +16,6 @@ pub(crate) async fn off_engine<R: Send + 'static>(
         .map_err(|_| BiometricsError::new(ErrorKind::Backend))
 }
 
-/// Shows the prompt. `done` gets the answer once; an `Err` here means no prompt was shown.
 pub(crate) fn start_prompt(
     reason: &str,
     options: &AuthOptions,
@@ -64,7 +57,6 @@ fn policy(options: &AuthOptions, password: bool) -> Result<robius::Policy, Biome
         .biometrics(Some(strength))
         .password(password)
         .companion(false);
-    // A whitespace-only action id would only fail later, in the Linux prompt, so refuse it up front.
     let action = options
         .polkit_action_id
         .as_deref()
@@ -73,13 +65,11 @@ fn policy(options: &AuthOptions, password: bool) -> Result<robius::Policy, Biome
     if let Some(action) = action {
         builder = builder.action_ids([action]);
     }
-    // robius refuses a policy it cannot show: on Linux, one without a polkit action.
     builder
         .build()
         .ok_or(BiometricsError::new(ErrorKind::InvalidArgument))
 }
 
-/// The answer a prompt gives: `Ok(true)` passed, `Ok(false)` failed or was declined by the user.
 pub(crate) fn map_answer(answer: robius::Result<()>) -> Result<bool, BiometricsError> {
     match answer {
         Ok(()) => Ok(true),
@@ -88,17 +78,14 @@ pub(crate) fn map_answer(answer: robius::Result<()>) -> Result<bool, BiometricsE
     }
 }
 
-/// The public code of a robius error. Every error but a failed match maps to one code.
 pub(crate) fn map_error(error: &robius::Error) -> BiometricsError {
     use robius::Error as E;
     let kind = match error {
-        // A failed match is an answer, not an error; this arm only sees a prompt that failed to start.
         E::Authentication => ErrorKind::Backend,
         E::Exhausted => ErrorKind::LockedOut,
         E::Unavailable | E::BiometryDisconnected | E::NotPaired | E::DisabledByPolicy => {
             ErrorKind::NotAvailable
         }
-        // UserFallback is Apple's passcode-fallback button: the user exits by hand, like a cancel.
         E::UserCanceled | E::AppCanceled | E::SystemCanceled | E::UserFallback => {
             ErrorKind::Cancelled
         }

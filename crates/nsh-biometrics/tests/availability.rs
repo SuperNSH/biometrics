@@ -1,5 +1,3 @@
-//! The reactive availability read on `Headless`: it wakes only on change, and checks again on foreground.
-
 use std::{
     sync::{
         Mutex, OnceLock, PoisonError,
@@ -18,9 +16,7 @@ use nsh_testing::Headless;
 
 static RUNS: AtomicUsize = AtomicUsize::new(0);
 static FAKE: OnceLock<FakeBackend> = OnceLock::new();
-/// The latest read's handle, which outlives its owner once Remove dismissed it.
 static HANDLE: Mutex<Option<BiometricAvailability>> = Mutex::new(None);
-/// The engines share the fake and the counter, so the tests take turns.
 static SERIAL: Mutex<()> = Mutex::new(());
 
 fn fake() -> FakeBackend {
@@ -56,7 +52,6 @@ pub fn Probe() -> impl IntoElement {
         )
 }
 
-/// The read, made under the `when` region's owner so Remove dismisses it.
 fn reader() -> impl IntoElement {
     let availability = use_biometric_availability_for(LocalAuth::with_backend(fake()));
     *HANDLE.lock().unwrap_or_else(PoisonError::into_inner) = Some(availability);
@@ -140,7 +135,6 @@ fn a_changed_answer_reaches_the_binding_on_return_to_the_foreground() -> Result<
     let mut app = start()?;
     app.wait_for("ready true true [Face]")?;
 
-    // Enrollment changed in the system settings while the app was away.
     leave_foreground(&mut app)?;
     fake().set_device_supported(Ok(false));
     fake().set_can_check_biometrics(Ok(false));
@@ -183,13 +177,11 @@ fn refresh_does_nothing_once_the_owner_is_gone() -> Result<(), String> {
     let mut app = start()?;
     app.wait_for("ready true true [Face]")?;
 
-    // While the owner lives, a refresh reads the device again.
     let reads = fake().support_reads();
     app.press("role:button[Refresh]")?;
     app.run_for(Duration::from_millis(50))?;
     assert_eq!(fake().support_reads(), reads + 1);
 
-    // The handle outlives Remove, and its refresh must not read.
     app.press("role:button[Remove]")?;
     app.run_for(Duration::from_millis(50))?;
     let after = fake().support_reads();

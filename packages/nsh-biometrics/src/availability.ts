@@ -3,40 +3,30 @@ import { LocalAuth } from "./auth";
 import { asBiometricsError, type BiometricsError } from "./errors";
 import type { BiometricType } from "./options";
 
-/** What the device can do for authentication right now. */
 export interface Availability {
   deviceSupported: boolean;
   canCheckBiometrics: boolean;
   biometrics: BiometricType[];
 }
 
-/** Where the availability read stands. */
 export type AvailabilityState =
   | { status: "checking" }
   | { status: "ready"; availability: Availability }
   | { status: "failed"; error: BiometricsError };
 
-/** A reactive read of `Availability`. It checks at start, and again on each return to the foreground. */
 export interface BiometricAvailability {
   state(): AvailabilityState;
   refresh(): void;
 }
 
 export interface UseBiometricAvailabilityOptions {
-  /** The authentication to ask. Defaults to the Rust crate's. */
   auth?: LocalAuth;
 }
 
-// NSH 0.4.0's web runtime shipped no `lifecycle` accessor, so the import stayed `undefined` there; 0.5 and 0.6.0 have it.
-// A runtime without it counts as active, so the first read still runs.
 function lifecycleState(): "active" | "inactive" | "background" {
   return typeof lifecycle === "function" ? lifecycle() : "active";
 }
 
-/**
- * Reads what the device can do, as a reactive value. A binding on `state()` runs again only when
- * the answer changes. The read ends when the component goes.
- */
 export function useBiometricAvailability(options: UseBiometricAvailabilityOptions = {}): BiometricAvailability {
   const auth = options.auth ?? new LocalAuth();
   const state = signal<AvailabilityState>({ status: "checking" });
@@ -52,7 +42,6 @@ export function useBiometricAvailability(options: UseBiometricAvailabilityOption
   };
 
   const check = () => {
-    // The handle can outlive its component, and a read then has no owner to land in.
     if (gone) return;
     const attempt = ++latest;
     readAll(auth).then(

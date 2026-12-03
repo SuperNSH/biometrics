@@ -1,6 +1,3 @@
-//! The platform backends. Each target gets one `NativeBackend`; a target with none, the web
-//! included, reports that nothing is available.
-
 #[cfg(target_os = "android")]
 mod android;
 #[cfg(target_vendor = "apple")]
@@ -44,7 +41,6 @@ use unsupported::NativeBackend;
 #[cfg(target_os = "windows")]
 use windows::NativeBackend;
 
-/// The backend of the target this build runs on.
 pub(crate) fn default_backend() -> Arc<dyn Backend> {
     Arc::new(NativeBackend)
 }

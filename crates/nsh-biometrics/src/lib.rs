@@ -1,9 +1,3 @@
-//! Biometric and device-credential authentication for Native Shell apps.
-//!
-//! [`LocalAuth`] follows Flutter's `local_auth`: check what the device can do, then show a prompt
-//! and wait for its answer. Each call resolves exactly once, with `Ok(true)`, `Ok(false)` or a
-//! [`BiometricsError`] with a stable code.
-
 mod auth;
 mod availability;
 mod backend;
@@ -26,7 +20,6 @@ pub use fake::FakeBackend;
 pub use native::{NativeAuthOptions, NativeLocalAuth};
 pub use options::{AuthOptions, BiometricStrength, BiometricType};
 
-/// The crate's UI set: what TSX imports from `nsh-biometrics/native`.
 #[native_module("nsh-biometrics/native")]
 fn native(registry: &mut Registry) {
     registry.class::<NativeLocalAuth>();

@@ -1,9 +1,3 @@
-//! Linux: polkit answers whether authentication can run, fprintd reports enrolled fingers over D-Bus,
-//! and robius shows the polkit prompt.
-//!
-//! polkit does not say whether a running authentication agent will answer. A prompt with no agent
-//! fails with `ERR_BIOMETRICS_NOT_AVAILABLE` when it runs, not here.
-
 use zbus::{Connection, OwnedObjectPath};
 use zbus_polkit::policykit1::AuthorityProxy;
 
@@ -16,7 +10,6 @@ use crate::{
 
 pub(crate) struct NativeBackend;
 
-/// fprintd's manager: its default device is the reader the user enrolled fingers on.
 #[zbus::proxy(
     interface = "net.reactivated.Fprint.Manager",
     default_service = "net.reactivated.Fprint",
@@ -26,7 +19,6 @@ trait FprintManager {
     fn get_default_device(&self) -> zbus::Result<OwnedObjectPath>;
 }
 
-/// One fprintd device, with the fingers enrolled for a user.
 #[zbus::proxy(
     interface = "net.reactivated.Fprint.Device",
     default_service = "net.reactivated.Fprint"
@@ -35,7 +27,6 @@ trait FprintDevice {
     fn list_enrolled_fingers(&self, username: &str) -> zbus::Result<Vec<String>>;
 }
 
-/// Whether polkit's authority answers on the system bus.
 fn polkit_available() -> bool {
     zbus::block_on(async {
         let Ok(connection) = Connection::system().await else {
@@ -48,7 +39,6 @@ fn polkit_available() -> bool {
     })
 }
 
-/// Whether the user has a finger enrolled with fprintd. No fprintd, or no reader, is not an error.
 fn fingerprint_enrolled() -> bool {
     let Ok(user) = std::env::var("USER") else {
         return false;

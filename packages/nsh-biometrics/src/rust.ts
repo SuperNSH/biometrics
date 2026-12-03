@@ -3,15 +3,10 @@ import type { AuthBackend } from "./backend";
 import { asBiometricsError } from "./errors";
 import type { AuthOptions, BiometricType } from "./options";
 
-/**
- * The Rust crate's authentication (`nsh-biometrics/native`). The app or package must list the
- * crate under `"rust"` in `nsh.json`; importing this module without it fails the bundle.
- */
 export function rustBackend(): AuthBackend {
   return new RustBackend();
 }
 
-/** Only the options the crate reads: `useErrorDialogs` is Flutter's and has no effect here. */
 function nativeOptions(options: AuthOptions): NativeAuthOptions {
   const result: NativeAuthOptions = {};
   if (options.biometricOnly !== undefined) result.biometricOnly = options.biometricOnly;

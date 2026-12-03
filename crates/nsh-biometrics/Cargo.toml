@@ -19,23 +19,18 @@ robius-authentication = "0.3.1"
 thiserror = "2.0.21"
 tokio = { version = "1.54.1", default-features = false, features = ["sync", "time"] }
 
-# Apple: LocalAuthentication answers availability; robius-authentication shows the prompt.
 [target.'cfg(target_vendor = "apple")'.dependencies]
 objc2-local-authentication = { version = "0.3.2", default-features = false, features = ["std", "LAContext", "LABiometryType"] }
 
-# Android: BiometricManager over JNI. ndk-context carries the VM and an application to robius.
 [target.'cfg(target_os = "android")'.dependencies]
 jni = "0.22.4"
 ndk-context = "0.1.1"
 libc = "0.2.191"
 
-# Windows: Windows Hello through UserConsentVerifier.
 [target.'cfg(target_os = "windows")'.dependencies]
 windows = { version = "0.62.2", features = ["Security_Credentials_UI", "Win32_System_WinRT"] }
-# `IAsyncOperation::join` blocks on the result. windows 0.62 uses windows-future 0.3.2, which needs `std` for it.
 windows-future = { version = "0.3.2", features = ["std"] }
 
-# Linux: polkit and fprintd over D-Bus.
 [target.'cfg(target_os = "linux")'.dependencies]
 zbus = "6.2.1"
 zbus_polkit = "6.0.0"
