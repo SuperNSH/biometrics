@@ -9,7 +9,7 @@ Status words:
 - **Accepted**: the name is accepted and passed on, but the platform does nothing with it.
 - **Platform only**: the effect exists on a device and no CI runner can show it; the test checks what the library passes on.
 
-Rust test names are in `crates/nsh-biometrics/tests/`. TypeScript tests are in `packages/nsh-biometrics/tests/`.
+Rust test names are in `tests/`. TypeScript tests are in `examples/tsx-app/tests/`.
 
 ## Methods of `LocalAuthentication`
 
@@ -39,7 +39,7 @@ Rust test names are in `crates/nsh-biometrics/tests/`. TypeScript tests are in `
 
 ## `LocalAuthExceptionCode`
 
-Flutter reports these as `LocalAuthException` codes. This library reports the codes in the right column. The mapping is in `crates/nsh-biometrics/src/platform/robius.rs` (`map_error`) and `crates/nsh-biometrics/src/error.rs`.
+Flutter reports these as `LocalAuthException` codes. This library reports the codes in the right column. The mapping is in `src/platform/robius.rs` (`map_error`) and `src/error.rs`.
 
 | `local_auth` code | Code here | Status | Covered by |
 |---|---|---|---|
@@ -81,4 +81,4 @@ The library adds three codes Flutter does not have: `ERR_BIOMETRICS_INVALID_ARGU
 
 ## Verification
 
-Checked against CI on `master`, run 44381139949 (https://github.com/SuperNSH/biometrics/actions/runs/44381139949), which includes the NSH 0.6.0 move: format, `rust` on Linux, macOS and Windows, the iOS, iOS simulator, Android and wasm cross-checks, `typescript`, and all nine `demo` builds passed, and `publish the latest build` replaced the `latest` release. The rows marked "Platform only" were not exercised on a device: CI has no sensor and shows no system prompt. Android's `USE_BIOMETRIC` permission cannot be declared with NSH 0.6.0 (its Android manifest generator in `nsh-cli` emits only `INTERNET`, `POST_NOTIFICATIONS`, `RECORD_AUDIO` and `CAMERA`).
+The rows marked "Platform only" are not exercised on a device: CI has no sensor and shows no system prompt. On Android, apps declare `android.permission.USE_BIOMETRIC` under `android.permissions` in `nsh.json` (supported by NSH 0.8.0 and set in `examples/demo/nsh.json`).

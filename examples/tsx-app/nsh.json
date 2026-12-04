@@ -1,0 +1,11 @@
+{
+  "name": "nsh-biometrics tsx",
+  "id": "dev.supernsh.biometrics.tsx",
+  "version": "0.1.0",
+  "build": 1,
+  "entry": "App.tsx",
+  "capabilities": {},
+  "dependencies": {
+    "nsh-biometrics": { "path": "../.." }
+  }
+}

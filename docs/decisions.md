@@ -70,9 +70,9 @@ The prompt start runs on the engine thread, unlike the availability queries, whi
 
 `ndk_context::initialize_android_context` asserts when a context already exists, and another library in the process can have installed one. `ensure_context` therefore probes `ndk_context::android_context()` inside `catch_unwind`. A probe that returns means a context exists, and the library adopts it. A probe that panics means none exists, and the library initializes one. A mutex serializes the probe and the initialize. The probe panics once on a fresh process, and a silent panic hook keeps that out of the log; a build with `panic = "abort"` cannot use the probe and aborts there instead.
 
-### USE_BIOMETRIC is not declared, and this library cannot declare it
+### USE_BIOMETRIC is declared by the app
 
-`android.permission.USE_BIOMETRIC` must be in the app's manifest. NSH writes the manifest itself (checked again on 0.6.0). It declares `INTERNET`, `POST_NOTIFICATIONS` when the app has the `notifications` capability, and `RECORD_AUDIO` and `CAMERA` for web pages that capture media, and no setting adds other permissions (`crates/nsh-cli/src/android.rs`). So an NSH app cannot get the permission from `nsh.json` today. Until NSH offers a way, a prompt on Android fails with the framework's `SecurityException`, which robius reports as `ERR_BIOMETRICS_BACKEND`. This is a gap in NSH, and the README says so.
+`android.permission.USE_BIOMETRIC` must be in the app's manifest. A library crate cannot write permissions into an app's manifest itself; with NSH 0.8.0, each app declares it under `android.permissions` in `nsh.json`, as `examples/demo/nsh.json` does. Without it, a prompt on Android fails with the framework's `SecurityException`, which robius reports as `ERR_BIOMETRICS_BACKEND`.
 
 ## Windows: the blocking call uses windows-future's `join`
 
@@ -124,8 +124,9 @@ The brief lists `negative_button`, `fallback_title` and `cancel_title`, and robi
 
 - `tests/auth.rs` runs `LocalAuth` through `FakeBackend` on every runner, covering the gate, cancel, drop, each code and each start failure.
 - `tests/availability.rs` runs the reactive read on `Headless`, with a manual clock. It covers change-only wakes, the foreground re-check, a background pause and a failed check.
-- The robius mapping has unit tests in `platform/robius.rs`, which run on Linux, macOS and Windows.
-- The TypeScript tests use `memoryBackend`, so the gate and the availability read run without the native crate's answers.
+- `examples/rust-app/tests/app.rs` exercises the Rust example on `Headless` with `FakeBackend`.
+- The robius mapping has unit tests in `src/platform/robius.rs`, which run on Linux, macOS and Windows.
+- The TypeScript tests in `examples/tsx-app/tests/` use `memoryBackend`, so the gate and the availability read run without the native crate's answers.
 
 No test shows a real prompt. A test that opened one could hang on a runner whose account has a password. `App.tsx` and the TypeScript tests press only Stop, which needs no prompt.
 

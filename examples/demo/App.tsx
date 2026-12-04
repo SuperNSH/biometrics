@@ -1,5 +1,5 @@
 import { mount, signal, Text, View } from "nsh";
-import { BiometricsError, LocalAuth, useBiometricAvailability } from "../../packages/nsh-biometrics/src";
+import { BiometricsError, LocalAuth, useBiometricAvailability } from "nsh-biometrics";
 
 const auth = new LocalAuth();
 

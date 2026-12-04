@@ -68,7 +68,7 @@ For a reactive screen, read availability with `use_biometric_availability()` ins
 
 ## Install and use it in TSX
 
-After `nsh add nsh-biometrics`, import as below. From a checkout instead, without `nsh add`, list the crate under `"rust"` in the app's `nsh.json`, and add the TypeScript package from `packages/nsh-biometrics` to the app:
+After `nsh add nsh-biometrics`, import as below. From a local checkout instead, add a path dependency in the app's `nsh.json`:
 
 ```json
 {
@@ -76,7 +76,10 @@ After `nsh add nsh-biometrics`, import as below. From a checkout instead, withou
   "id": "com.example.app",
   "version": "0.1.0",
   "build": 1,
-  "rust": "path/to/nsh-biometrics"
+  "entry": "App.tsx",
+  "dependencies": {
+    "nsh-biometrics": { "path": "path/to/biometrics" }
+  }
 }
 ```
 
@@ -113,7 +116,7 @@ mount(App);
 }
 ```
 
-`examples/demo` is a complete app: a button that authenticates and shows the result. [Try the demo](#try-the-demo) links its builds.
+`examples/demo` is a complete app: a button that authenticates and shows the result. [Try the demo](#try-the-demo) links its builds. `examples/tsx-app` holds the TSX example and tests, and `examples/rust-app` holds the Rust example and headless test.
 
 ## Platforms
 
@@ -129,8 +132,7 @@ Limits:
 
 - **Cancel does not dismiss the system prompt.** robius-authentication has no cancel. `stopAuthentication` and a dropped call resolve at once with `ERR_BIOMETRICS_CANCELLED`, but the system prompt stays until the user answers it. A new call gets `ERR_BIOMETRICS_IN_PROGRESS` until then. A `timeout` is the one exception: it force-frees the gate.
 - **A `timeout` frees the gate but not the screen.** `timeout` on `AuthOptions` (`timeoutMs` in TSX) resolves the call with `ERR_BIOMETRICS_TIMEOUT` when the duration passes, and the gate frees for the next call. The first prompt is still on screen, so a newer prompt can stack over it. That trade is why it is off by default.
-- **Android needs the permission, which the app declares.** `android.permission.USE_BIOMETRIC` must be in the generated manifest. NSH 0.8.0 declares `INTERNET` and `ACCESS_NETWORK_STATE`, plus `POST_NOTIFICATIONS`, `RECORD_AUDIO` and `CAMERA` for the capabilities that need them; `android.permissions` in `nsh.json` adds the rest. The demo does not set it yet, so a prompt on Android fails with `ERR_BIOMETRICS_BACKEND` until an app does.
-- **iOS Face ID needs an `Info.plist` key, which the app sets.** `NSFaceIDUsageDescription` goes under `ios.infoPlist` in `nsh.json`; see the TSX section above.
+- **Android `USE_BIOMETRIC` and iOS `NSFaceIDUsageDescription` are declared by the crate.** `[package.metadata.nsh]` in `Cargo.toml` adds `android.permission.USE_BIOMETRIC` on Android and a default `NSFaceIDUsageDescription` on iOS when NSH packages the app. Set `ios.infoPlist.NSFaceIDUsageDescription` in your app's `nsh.json` to override the wording (as `examples/demo/nsh.json` does).
 - **Some options are accepted and not applied.** `sensitiveTransaction`, `stickyAuth`, the Android negative button, and Apple's fallback and cancel titles. `docs/parity.md` lists them.
 - **Permanent lockout is reported as a lockout.** `ERR_BIOMETRICS_PERMANENTLY_LOCKED_OUT` exists, but robius-authentication does not report that state separately.
 - **The web is an unsupported target.** Every availability answer is `false` and `authenticate` rejects with `ERR_BIOMETRICS_NOT_AVAILABLE`. The page has no API that verifies the user: WebAuthn is a ceremony bound to an origin and a registered credential, not a prompt a library can call, so an app that wants it uses it directly.
@@ -153,10 +155,11 @@ Flutter's `local_auth` set the API, and `tauri-plugin-biometry` was the referenc
 
 CI runs on every push to `master` and on pull requests. Every job runs on GitHub's runners.
 
-- **Format**: `cargo fmt --check`.
-- **Rust** on Linux, macOS and Windows: Clippy with `-D warnings` over all targets, then the test suite. The tests use the fake backend and NSH's headless engine.
+- **Format**: `cargo fmt --check` for the root crate and `examples/rust-app`.
+- **Rust** on Linux, macOS and Windows: Clippy with `-D warnings` over all targets and the test suite for `nsh-biometrics` and `examples/rust-app`. The tests use the fake backend and NSH's headless engine.
+- **Package**: `scripts/publish-crates.sh verify` and `scripts/check-nsh-add.sh`, which installs the packaged `.crate` into a fresh TSX app with `nsh add --path` and checks all three exports.
 - **Cross-check** for iOS, the iOS simulator, Android and wasm: Clippy for each target, which compiles each platform's code.
-- **TypeScript**: `nsh check`, `nsh build` with no warnings, and `nsh test` for the package.
+- **TypeScript**: `nsh check`, `nsh build` with no warnings, and `nsh test` in `examples/tsx-app`, plus `nsh check` in `examples/demo`.
 - **Demo**, on `master` only: NSH 0.8.0 is installed with its official installer, `examples/demo` is packaged for macOS, Linux and Windows, each on both x86_64 and arm64, plus the iOS simulator, Android and the web, and the `latest` release is replaced with those nine builds (the downloads in [Try the demo](#try-the-demo)).
 - **Pages**, on `master` only: the demo's web build is deployed to GitHub Pages at https://supernsh.github.io/biometrics/, from the same artifact the release takes.
 
