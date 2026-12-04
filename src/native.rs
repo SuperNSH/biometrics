@@ -4,21 +4,34 @@ use nsh_core::prelude::*;
 
 use crate::{AuthOptions, BiometricStrength, BiometricType, BiometricsError, ErrorKind, LocalAuth};
 
+/// Options passed to [`NativeLocalAuth::authenticate`].
 #[derive(JsObject, Clone, Debug, Default)]
 pub struct NativeAuthOptions {
+    /// Require biometrics only; disallow device PIN/passcode fallback.
     pub biometric_only: Option<bool>,
+    /// Hint that the action is a sensitive transaction.
     pub sensitive_transaction: Option<bool>,
+    /// Keep the prompt active across app lifecycle transitions where supported.
     pub sticky_auth: Option<bool>,
+    /// Prompt dialog title.
     pub title: Option<String>,
+    /// Prompt dialog subtitle.
     pub subtitle: Option<String>,
+    /// Label for the Android negative button.
     pub negative_button: Option<String>,
+    /// Label for the Apple fallback button.
     pub fallback_title: Option<String>,
+    /// Label for the Apple cancel button.
     pub cancel_title: Option<String>,
+    /// Minimum biometric class: `"strong"` or `"weak"`.
     pub biometric_strength: Option<String>,
+    /// Polkit action ID on Linux.
     pub polkit_action_id: Option<String>,
+    /// Maximum duration in milliseconds before rejecting with `ERR_BIOMETRICS_TIMEOUT`.
     pub timeout_ms: Option<u64>,
 }
 
+/// Native biometric and device-credential authentication handle exposed to TSX.
 #[class]
 pub struct NativeLocalAuth {
     auth: LocalAuth,
@@ -26,28 +39,33 @@ pub struct NativeLocalAuth {
 
 #[class]
 impl NativeLocalAuth {
+    /// Creates a new native authentication handle.
     pub fn new() -> NativeLocalAuth {
         NativeLocalAuth {
             auth: LocalAuth::new(),
         }
     }
 
+    /// Returns whether the device supports biometrics or device credentials.
     pub async fn is_device_supported(this: Instance<Self>) -> Result<bool, JsError> {
         let auth = this.with(|native| native.auth.clone());
         auth.is_device_supported().await.map_err(into_js)
     }
 
+    /// Returns whether biometric hardware is available and enrolled.
     pub async fn can_check_biometrics(this: Instance<Self>) -> Result<bool, JsError> {
         let auth = this.with(|native| native.auth.clone());
         auth.can_check_biometrics().await.map_err(into_js)
     }
 
+    /// Returns the enrolled biometric sensor names (`"face"`, `"fingerprint"`, `"iris"`, `"strong"`, `"weak"`).
     pub async fn available_biometrics(this: Instance<Self>) -> Result<Vec<String>, JsError> {
         let auth = this.with(|native| native.auth.clone());
         let kinds = auth.available_biometrics().await.map_err(into_js)?;
         Ok(kinds.into_iter().map(biometric_name).collect())
     }
 
+    /// Prompts the user to authenticate and resolves `true` on success.
     pub async fn authenticate(
         this: Instance<Self>,
         reason: String,
@@ -58,6 +76,7 @@ impl NativeLocalAuth {
         auth.authenticate(&reason, &options).await.map_err(into_js)
     }
 
+    /// Cancels an in-flight authentication prompt, returning `true` if one was active.
     pub async fn stop_authentication(this: Instance<Self>) -> Result<bool, JsError> {
         let auth = this.with(|native| native.auth.clone());
         auth.stop_authentication().await.map_err(into_js)

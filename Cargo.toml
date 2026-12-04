@@ -1,10 +1,52 @@
-[workspace]
-members = ["crates/nsh-biometrics"]
-resolver = "3"
-
-[workspace.package]
+[package]
+name = "nsh-biometrics"
+description = "Biometric and device-credential authentication for Native Shell apps: Face ID, Touch ID, Android biometrics, Windows Hello and polkit"
 version = "0.1.0"
 edition = "2024"
 license = "MIT"
 repository = "https://github.com/SuperNSH/biometrics"
 authors = ["hmziqrs"]
+readme = "README.md"
+keywords = ["nshm", "nsh", "biometrics", "authentication", "face-id"]
+include = ["/Cargo.toml", "/LICENSE", "/README.md", "/nsh.json", "/src/**", "/tsx/**"]
+
+[package.metadata.nsh.ios.infoPlist]
+NSFaceIDUsageDescription = "Authenticate with Face ID."
+
+[package.metadata.nsh.android]
+permissions = ["USE_BIOMETRIC"]
+
+[workspace]
+exclude = ["examples"]
+resolver = "3"
+
+[lib]
+name = "nsh_biometrics"
+path = "src/lib.rs"
+
+[dependencies]
+nsh-core = "0.8.0"
+robius-authentication = "0.3.1"
+thiserror = "2.0.21"
+tokio = { version = "1.54.1", default-features = false, features = ["sync", "time"] }
+
+[target.'cfg(target_vendor = "apple")'.dependencies]
+objc2-local-authentication = { version = "0.3.2", default-features = false, features = ["std", "LAContext", "LABiometryType"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.22.4"
+ndk-context = "0.1.1"
+libc = "0.2.191"
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows = { version = "0.62.2", features = ["Security_Credentials_UI", "Win32_System_WinRT"] }
+windows-future = { version = "0.3.2", features = ["std"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+zbus = "6.2.1"
+zbus_polkit = "6.0.0"
+
+[dev-dependencies]
+nsh-engine = { version = "0.8.0", default-features = false }
+nsh-testing = { version = "0.8.0", default-features = false }
+tokio = { version = "1.54.1", default-features = false, features = ["rt", "time", "test-util"] }

@@ -18,7 +18,7 @@ struct ComGuard {
 
 impl ComGuard {
     fn new_multithreaded() -> Self {
-        // SAFETY: Ok covers S_OK and S_FALSE and means this thread owes an RoUninitialize;
+        // SAFETY: Ok covers S_OK and S_FALSE, meaning this thread must call RoUninitialize; Err (such as RPC_E_CHANGED_MODE) means another caller owns COM.
         Self {
             should_uninit: unsafe { RoInitialize(RO_INIT_MULTITHREADED) }.is_ok(),
         }
