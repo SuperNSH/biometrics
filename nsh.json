@@ -1,5 +1,5 @@
 {
-  "nsh": ">=0.8.0",
+  "nsh": ">=0.9.0",
   "exports": {
     "nsh-biometrics": "tsx/index.ts",
     "nsh-biometrics/rust": "tsx/rust.ts",
