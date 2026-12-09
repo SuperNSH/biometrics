@@ -81,4 +81,4 @@ The library adds three codes Flutter does not have: `ERR_BIOMETRICS_INVALID_ARGU
 
 ## Verification
 
-The rows marked "Platform only" are not exercised on a device: CI has no sensor and shows no system prompt. On Android, apps declare `android.permission.USE_BIOMETRIC` under `android.permissions` in `nsh.json` (supported by NSH 0.8.0 and set in `examples/demo/nsh.json`).
+The rows marked "Platform only" are not exercised on a device: CI has no sensor and shows no system prompt. On Android, apps declare `android.permission.USE_BIOMETRIC` under `android.permissions` in `nsh.json` (supported by NSH 0.9.0 and set in `examples/demo/nsh.json`).

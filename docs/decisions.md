@@ -72,7 +72,7 @@ The prompt start runs on the engine thread, unlike the availability queries, whi
 
 ### USE_BIOMETRIC is declared by the app
 
-`android.permission.USE_BIOMETRIC` must be in the app's manifest. A library crate cannot write permissions into an app's manifest itself; with NSH 0.8.0, each app declares it under `android.permissions` in `nsh.json`, as `examples/demo/nsh.json` does. Without it, a prompt on Android fails with the framework's `SecurityException`, which robius reports as `ERR_BIOMETRICS_BACKEND`.
+`android.permission.USE_BIOMETRIC` must be in the app's manifest. A library crate cannot write permissions into an app's manifest itself; with NSH 0.9.0, each app declares it under `android.permissions` in `nsh.json`, as `examples/demo/nsh.json` does. Without it, a prompt on Android fails with the framework's `SecurityException`, which robius reports as `ERR_BIOMETRICS_BACKEND`.
 
 ## Windows: the blocking call uses windows-future's `join`
 
