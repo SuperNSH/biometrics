@@ -1,7 +1,7 @@
 [package]
 name = "nsh-biometrics"
 description = "Biometric and device-credential authentication for Native Shell apps: Face ID, Touch ID, Android biometrics, Windows Hello and polkit"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 license = "MIT"
 repository = "https://github.com/SuperNSH/biometrics"
