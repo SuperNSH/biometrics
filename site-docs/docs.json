@@ -1,0 +1,101 @@
+{
+  "$schema": "https://supernsh.dev/schemas/site-docs.v1.json",
+  "slug": "biometrics",
+  "name": "nsh-biometrics",
+  "shortName": "Biometrics",
+  "tagline": "Face ID, Touch ID, Android biometrics, Windows Hello and polkit prompts for Native Shell Rust and TSX apps.",
+  "surface": "Rust + TSX",
+  "install": {
+    "tsx": "nsh add nsh-biometrics",
+    "rust": "cargo add nsh-biometrics"
+  },
+  "targets": [
+    "macOS",
+    "iOS",
+    "Android",
+    "Windows",
+    "Linux"
+  ],
+  "features": [
+    {
+      "title": "One answer per call",
+      "body": "authenticate returns true, false, or an error with a stable ERR_BIOMETRICS code."
+    },
+    {
+      "title": "One prompt at a time",
+      "body": "A second call while a prompt is running fails with ERR_BIOMETRICS_IN_PROGRESS."
+    },
+    {
+      "title": "Reactive availability",
+      "body": "useBiometricAvailability and use_biometric_availability read again when the app becomes active."
+    },
+    {
+      "title": "Test doubles included",
+      "body": "TSX ships memoryBackend at nsh-biometrics/memory, and the crate exports FakeBackend."
+    }
+  ],
+  "examples": [
+    {
+      "label": "TSX",
+      "file": "snippets/hero.tsx",
+      "displayFile": "src/screens/unlock.tsx",
+      "lang": "typescript"
+    },
+    {
+      "label": "Rust",
+      "file": "snippets/hero.rs",
+      "displayFile": "src/auth/unlock.rs",
+      "lang": "rust"
+    }
+  ],
+  "groups": [
+    {
+      "label": "Getting Started",
+      "tab": "get-started",
+      "items": [
+        {
+          "slug": "overview",
+          "file": "overview.md",
+          "title": "Overview & Installation",
+          "lang": "both"
+        }
+      ]
+    },
+    {
+      "label": "Guides",
+      "tab": "guides",
+      "items": [
+        {
+          "slug": "guides/unlocking",
+          "file": "guides/unlocking.md",
+          "title": "Prompts, Timeouts & Errors",
+          "lang": "both"
+        }
+      ]
+    },
+    {
+      "label": "Examples",
+      "tab": "examples",
+      "items": [
+        {
+          "slug": "examples/basic",
+          "file": "examples/basic.md",
+          "title": "Basic Unlock Screen",
+          "lang": "tsx"
+        }
+      ]
+    },
+    {
+      "label": "API Reference",
+      "tab": "api",
+      "items": [
+        {
+          "slug": "api/rust-and-tsx",
+          "file": "api/rust-and-tsx.md",
+          "title": "Rust & TSX API",
+          "lang": "both"
+        }
+      ]
+    }
+  ]
+}
