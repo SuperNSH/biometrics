@@ -297,6 +297,20 @@ fn verify(ticket: &Ticket, session: u32, user: &WINBIO_IDENTITY) -> Result<bool,
     answer
 }
 
+fn open_sign_in_options() {
+    // SAFETY: both strings are static and null terminated.
+    let _ = unsafe {
+        ShellExecuteW(
+            None,
+            w!("open"),
+            w!("ms-settings:signinoptions"),
+            PCWSTR::null(),
+            PCWSTR::null(),
+            SW_SHOWNORMAL,
+        )
+    };
+}
+
 fn biometric_only_blocker() -> Result<(), BiometricsError> {
     if !ready()? {
         return Err(BiometricsError::new(ErrorKind::NotAvailable));
@@ -338,12 +352,17 @@ impl Backend for NativeBackend {
     ) -> Result<(), BiometricsError> {
         let reason = reason.to_owned();
         let biometric_only = options.biometric_only;
+        let settings = options.use_error_dialogs;
         self.prompts.start(done, move |ticket| {
-            if biometric_only {
+            let answer = if biometric_only {
                 biometric_only_blocker().and_then(|()| fingerprint(ticket))
             } else {
                 hello(ticket, &reason)
+            };
+            if settings && matches!(&answer, Err(error) if error.kind() == ErrorKind::NotEnrolled) {
+                open_sign_in_options();
             }
+            answer
         })
     }
 

@@ -30,21 +30,24 @@ const KNOWN = new Set<string>(Object.keys(MESSAGES));
 
 export class BiometricsError extends Error {
   readonly code: BiometricsErrorCode;
+  readonly status?: number;
 
-  constructor(code: BiometricsErrorCode) {
+  constructor(code: BiometricsErrorCode, status?: number) {
     super(MESSAGES[code]);
     this.name = "BiometricsError";
     this.code = code;
+    this.status = status;
   }
 }
 
-export function biometricsError(code: BiometricsErrorCode): BiometricsError {
-  return new BiometricsError(code);
+export function biometricsError(code: BiometricsErrorCode, status?: number): BiometricsError {
+  return new BiometricsError(code, status);
 }
 
 export function asBiometricsError(error: unknown): BiometricsError {
   if (error instanceof BiometricsError) return error;
-  const raw = (error ?? {}) as { code?: unknown; message?: unknown };
+  const raw = (error ?? {}) as { code?: unknown; message?: unknown; status?: unknown };
+  const status = typeof raw.status === "number" ? raw.status : undefined;
   const code = typeof raw.code === "string" ? raw.code : "";
   const message = typeof raw.message === "string" ? raw.message : "";
   if (code === "ERR_NSH_HOST_ERROR") {
@@ -53,5 +56,5 @@ export function asBiometricsError(error: unknown): BiometricsError {
       ? biometricsError(named as BiometricsErrorCode)
       : biometricsError("ERR_BIOMETRICS_BACKEND");
   }
-  return KNOWN.has(code) ? biometricsError(code as BiometricsErrorCode) : biometricsError("ERR_BIOMETRICS_BACKEND");
+  return biometricsError(KNOWN.has(code) ? (code as BiometricsErrorCode) : "ERR_BIOMETRICS_BACKEND", status);
 }

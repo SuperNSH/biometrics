@@ -60,7 +60,8 @@ impl NativeLocalAuth {
         auth.can_check_biometrics().await.map_err(into_js)
     }
 
-    /// Returns the enrolled biometric sensor names (`"face"`, `"fingerprint"`, `"iris"`, `"strong"`, `"weak"`).
+    /// Returns what is usable (`"face"`, `"fingerprint"`, `"iris"`, `"strong"`, `"weak"`), empty when nothing is
+    /// enrolled. On Android the sensor names are what the device has, not what the user enrolled.
     pub async fn available_biometrics(this: Instance<Self>) -> Result<Vec<String>, JsError> {
         let auth = this.with(|native| native.auth.clone());
         let kinds = auth.available_biometrics().await.map_err(into_js)?;
@@ -92,7 +93,11 @@ impl Default for NativeLocalAuth {
 }
 
 fn into_js(error: BiometricsError) -> JsError {
-    JsError::Error(error.kind().message().to_owned()).with_code(error.code())
+    let thrown = JsError::Error(error.kind().message().to_owned()).with_code(error.code());
+    match error.status() {
+        Some(status) => thrown.with("status", status),
+        None => thrown,
+    }
 }
 
 fn invalid(message: &str) -> JsError {
