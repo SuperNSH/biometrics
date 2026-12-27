@@ -13,8 +13,8 @@ use windows::{
     Win32::{
         Devices::BiometricFramework::{
             WINBIO_IDENTITY, WINBIO_IDENTITY_0, WINBIO_IDENTITY_0_0, WINBIO_POOL_SYSTEM,
-            WinBioAcquireFocus, WinBioCancel, WinBioCloseSession, WinBioGetEnrolledFactors,
-            WinBioOpenSession, WinBioReleaseFocus, WinBioVerify,
+            WinBioCancel, WinBioCloseSession, WinBioGetEnrolledFactors, WinBioOpenSession,
+            WinBioVerify,
         },
         Foundation::{CloseHandle, HANDLE, HWND, LPARAM},
         Security::{GetLengthSid, GetTokenInformation, TOKEN_QUERY, TOKEN_USER, TokenUser},
@@ -260,11 +260,9 @@ fn biometric_error(error: &windows::core::Error) -> BiometricsError {
 }
 
 fn verify(ticket: &Ticket, session: u32, user: &WINBIO_IDENTITY) -> Result<bool, BiometricsError> {
-    // SAFETY: takes no arguments. why: the system pool only reads the sensor for the app with focus.
-    unsafe { WinBioAcquireFocus() }.map_err(|error| biometric_error(&error))?;
     let finished = AtomicBool::new(false);
     let deadline = Instant::now() + VERIFY_LIMIT;
-    let answer = thread::scope(|scope| {
+    thread::scope(|scope| {
         scope.spawn(|| {
             while !finished.load(Ordering::SeqCst) {
                 if ticket.is_cancelled() || Instant::now() >= deadline {
@@ -294,10 +292,7 @@ fn verify(ticket: &Ticket, session: u32, user: &WINBIO_IDENTITY) -> Result<bool,
         };
         finished.store(true, Ordering::SeqCst);
         answer
-    });
-    // SAFETY: pairs the focus taken above.
-    let _ = unsafe { WinBioReleaseFocus() };
-    answer
+    })
 }
 
 fn open_sign_in_options() {
