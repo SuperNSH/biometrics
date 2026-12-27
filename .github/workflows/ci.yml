@@ -74,6 +74,9 @@ jobs:
       - run: cargo clippy -p nsh-biometrics --all-targets --all-features -- -D warnings
       - name: Test
         run: cargo test -p nsh-biometrics --all-features --no-fail-fast
+      - name: The Apple prompt closes from code
+        if: runner.os == 'macOS'
+        run: cargo test -p nsh-biometrics --all-features --lib invalidating_the_context -- --ignored
       - name: The Rust example, checked and tested
         working-directory: examples/rust-app
         run: |

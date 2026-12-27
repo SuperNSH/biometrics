@@ -197,6 +197,7 @@ mod tests {
     use super::*;
 
     #[test]
+    #[ignore = "opens the system prompt; CI runs it by name"]
     fn invalidating_the_context_ends_the_evaluation() {
         let context = unsafe { LAContext::new() };
         let reply = evaluate(&context, LAPolicy::DeviceOwnerAuthentication, "Test");
