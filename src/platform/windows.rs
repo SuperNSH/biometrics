@@ -58,6 +58,8 @@ const ID_TYPE_SID: u32 = 3;
 const SUBTYPE_ANY: u8 = 0xFF;
 const BAD_CAPTURE: u32 = 0x8009_8008;
 const VERIFY_LIMIT: Duration = Duration::from_secs(120);
+const CHECK_LIMIT: Duration = Duration::from_secs(10);
+const CHECK_POLL: Duration = Duration::from_millis(10);
 
 struct ComGuard {
     should_uninit: bool,
@@ -88,7 +90,15 @@ fn windows_error(error: windows::core::Error) -> BiometricsError {
 fn availability() -> Result<UserConsentVerifierAvailability, BiometricsError> {
     let _com = ComGuard::new_multithreaded();
     let operation = UserConsentVerifier::CheckAvailabilityAsync().map_err(windows_error)?;
-    operation.join().map_err(windows_error)
+    let deadline = Instant::now() + CHECK_LIMIT;
+    while operation.Status().map_err(windows_error)? == AsyncStatus::Started {
+        if Instant::now() >= deadline {
+            let _ = operation.Cancel();
+            return Err(BiometricsError::new(ErrorKind::Timeout));
+        }
+        thread::sleep(CHECK_POLL);
+    }
+    operation.GetResults().map_err(windows_error)
 }
 
 fn ready() -> Result<bool, BiometricsError> {
