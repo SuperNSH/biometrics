@@ -163,6 +163,15 @@ mod tests {
     }
 
     #[test]
+    fn the_platform_status_reaches_javascript() {
+        let JsError::Fields(fields) = into_js(BiometricsError::with_status(ErrorKind::Backend, -5))
+        else {
+            panic!("the error has no properties");
+        };
+        assert_eq!(fields.field("status"), Some(&(-5_i64).into()));
+    }
+
+    #[test]
     fn unset_options_keep_the_defaults() {
         let options = to_auth_options(NativeAuthOptions::default()).ok();
         assert_eq!(options, Some(AuthOptions::default()));
