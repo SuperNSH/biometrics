@@ -12,7 +12,7 @@ type Outcome = { ok: true; value: boolean } | { ok: false; error: BiometricsErro
 
 export class LocalAuth {
   private readonly backend: AuthBackend;
-  private busy = false;
+  private holder: object | null = null;
   private waiting: ((outcome: Outcome) => void) | null = null;
 
   constructor(options: { backend?: AuthBackend } = {}) {
@@ -35,10 +35,11 @@ export class LocalAuth {
     if (localizedReason.trim() === "" || (options.timeoutMs !== undefined && !(options.timeoutMs > 0))) {
       return Promise.reject(biometricsError("ERR_BIOMETRICS_INVALID_ARGUMENT"));
     }
-    if (this.busy) {
+    if (this.holder !== null) {
       return Promise.reject(biometricsError("ERR_BIOMETRICS_IN_PROGRESS"));
     }
-    this.busy = true;
+    const call = {};
+    this.holder = call;
     return new Promise<boolean>((resolve, reject) => {
       let settled = false;
       let timer: ReturnType<typeof setTimeout> | null = null;
@@ -53,9 +54,10 @@ export class LocalAuth {
       this.waiting = settle;
       if (options.timeoutMs !== undefined) {
         timer = setTimeout(() => {
-          if (this.waiting === settle) {
-            this.busy = false;
+          if (this.holder === call) {
+            this.holder = null;
             this.waiting = null;
+            void this.close();
           }
           settle({ ok: false, error: biometricsError("ERR_BIOMETRICS_TIMEOUT") });
         }, options.timeoutMs);
@@ -66,22 +68,32 @@ export class LocalAuth {
       } catch (error: unknown) {
         prompt = Promise.reject(error);
       }
-      const answerFreesGate = () => this.waiting === settle || this.waiting === null;
+      const free = () => {
+        if (this.holder === call) this.holder = null;
+      };
       prompt.then(
         (value) => {
-          if (answerFreesGate()) this.busy = false;
+          free();
           settle({ ok: true, value });
         },
         (error: unknown) => {
-          if (answerFreesGate()) this.busy = false;
+          free();
           settle({ ok: false, error: asBiometricsError(error) });
         },
       );
     });
   }
 
+  private async close(): Promise<void> {
+    try {
+      await this.backend.stopAuthentication();
+    } catch {
+      return;
+    }
+  }
+
   async stopAuthentication(): Promise<boolean> {
-    const busy = this.busy;
+    const busy = this.holder !== null;
     const waiting = this.waiting;
     this.waiting = null;
     waiting?.({ ok: false, error: biometricsError("ERR_BIOMETRICS_CANCELLED") });
