@@ -78,7 +78,21 @@ def enrolled():
     return re.search(r'"count":\s*[1-9]', shell("dumpsys fingerprint")) is not None
 
 
+def focus():
+    return "\n".join(re.findall(r"m(?:CurrentFocus|FocusedApp)=.*", shell("dumpsys window")))
+
+
+def unlock():
+    shell("input keyevent KEYCODE_WAKEUP")
+    shell("wm dismiss-keyguard")
+    time.sleep(1)
+    if has_field(nodes()):
+        type_pin()
+        time.sleep(1)
+
+
 def enroll():
+    unlock()
     if sdk() >= 28:
         shell("am start -a android.settings.FINGERPRINT_ENROLL")
     else:
@@ -94,6 +108,7 @@ def enroll():
             type_pin()
         elif not tap(found, r"next|start|continue|i agree|agree|more|done|got it|ok"):
             touch()
+        print(focus().replace("\n", " "), [text for text, _, _, _ in found if text], flush=True)
         time.sleep(1.5)
     tap(nodes(), r"done")
     shell("input keyevent KEYCODE_HOME")

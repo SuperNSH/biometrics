@@ -79,7 +79,7 @@ def main():
     simctl("boot", udid)
     simctl("bootstatus", udid)
     enrollment(udid, False)
-    run(udid, "unenrolled")
+    run(udid, "ios-unenrolled")
     enrollment(udid, True)
     run(udid, "finger", matching(udid, 0))
     run(udid, "timeout")

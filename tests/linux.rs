@@ -9,7 +9,7 @@ use std::{
 };
 
 use nsh_biometrics::{AuthOptions, BiometricType, ErrorKind, LocalAuth};
-use zbus::{object_server::SignalEmitter, zvariant};
+use zbus::{ObjectPath, OwnedObjectPath, OwnedVariant, object_server::SignalEmitter};
 
 #[derive(Default)]
 struct State {
@@ -58,7 +58,7 @@ impl Authority {
 
     async fn check_authorization(
         &self,
-        _subject: (String, HashMap<String, zvariant::OwnedValue>),
+        _subject: (String, HashMap<String, OwnedVariant>),
         _action_id: String,
         _details: HashMap<String, String>,
         _flags: u32,
@@ -94,8 +94,8 @@ struct Manager;
 
 #[zbus::interface(name = "net.reactivated.Fprint.Manager")]
 impl Manager {
-    async fn get_default_device(&self) -> zvariant::OwnedObjectPath {
-        zvariant::ObjectPath::from_static_str_unchecked("/net/reactivated/Fprint/Device/0").into()
+    async fn get_default_device(&self) -> OwnedObjectPath {
+        ObjectPath::from_static_str_unchecked("/net/reactivated/Fprint/Device/0").into()
     }
 }
 
@@ -176,7 +176,7 @@ fn the_linux_backend_against_a_mock_system_bus() {
     unsafe { std::env::set_var("DBUS_SYSTEM_BUS_ADDRESS", &address) };
     let mock = Mock::default();
     let _service = zbus::block_on(async {
-        zbus::connection::Builder::address(address.as_str())?
+        let connection = zbus::connection::Builder::address(address.as_str())
             .serve_at(
                 "/org/freedesktop/PolicyKit1/Authority",
                 Authority(mock.clone()),
@@ -186,7 +186,8 @@ fn the_linux_backend_against_a_mock_system_bus() {
             .name("org.freedesktop.PolicyKit1")?
             .name("net.reactivated.Fprint")?
             .build()
-            .await
+            .await?;
+        zbus::Result::Ok(connection)
     })
     .expect("the mock services start");
     let runtime = tokio::runtime::Builder::new_current_thread()

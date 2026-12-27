@@ -167,7 +167,8 @@ mod tests {
 
     #[test]
     fn the_platform_status_reaches_javascript() {
-        let JsError::Fields(fields) = into_js(BiometricsError::with_status(ErrorKind::Backend, -5))
+        let JsError::Fields(fields) =
+            into_js(BiometricsError::new(ErrorKind::Backend).with_status(-5))
         else {
             panic!("the error has no properties");
         };
