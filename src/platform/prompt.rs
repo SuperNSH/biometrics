@@ -63,30 +63,44 @@ impl Ticket {
 }
 
 #[derive(Default)]
+struct Owner {
+    latest: u64,
+    held: bool,
+}
+
+#[derive(Default)]
 struct Screen {
-    taken: Mutex<bool>,
+    owner: Mutex<Owner>,
     freed: Condvar,
 }
 
-struct Turn(Arc<Screen>);
+struct Turn {
+    screen: Arc<Screen>,
+    number: u64,
+}
 
 impl Turn {
     fn take(screen: Arc<Screen>) -> Self {
-        let taken = lock(&screen.taken);
-        let (mut taken, _) = screen
+        let owner = lock(&screen.owner);
+        let (mut owner, _) = screen
             .freed
-            .wait_timeout_while(taken, CLOSE_WAIT, |taken| *taken)
+            .wait_timeout_while(owner, CLOSE_WAIT, |owner| owner.held)
             .unwrap_or_else(PoisonError::into_inner);
-        *taken = true;
-        drop(taken);
-        Self(screen)
+        owner.latest += 1;
+        owner.held = true;
+        let number = owner.latest;
+        drop(owner);
+        Self { screen, number }
     }
 }
 
 impl Drop for Turn {
     fn drop(&mut self) {
-        *lock(&self.0.taken) = false;
-        self.0.freed.notify_all();
+        let mut owner = lock(&self.screen.owner);
+        if owner.latest == self.number {
+            owner.held = false;
+            self.screen.freed.notify_all();
+        }
     }
 }
 
@@ -236,6 +250,17 @@ mod tests {
             .start(second, move |_| Ok(!open.load(Ordering::SeqCst)))
             .unwrap();
         assert_eq!(kind(answer.recv_timeout(SOON).unwrap()), Ok(true));
+    }
+
+    #[test]
+    fn an_old_prompt_that_closes_late_does_not_free_the_newer_turn() {
+        let screen = Arc::new(Screen::default());
+        let old = Turn::take(Arc::clone(&screen));
+        let new = Turn::take(Arc::clone(&screen));
+        drop(old);
+        assert!(lock(&screen.owner).held);
+        drop(new);
+        assert!(!lock(&screen.owner).held);
     }
 
     #[test]
