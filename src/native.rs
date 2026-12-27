@@ -9,10 +9,12 @@ use crate::{AuthOptions, BiometricStrength, BiometricType, BiometricsError, Erro
 pub struct NativeAuthOptions {
     /// Require biometrics only; disallow device PIN/passcode fallback.
     pub biometric_only: Option<bool>,
-    /// Hint that the action is a sensitive transaction.
+    /// Android: ask for a confirming tap after a face or iris match. Defaults to `true`.
     pub sensitive_transaction: Option<bool>,
-    /// Keep the prompt active across app lifecycle transitions where supported.
+    /// Start the prompt again when the system takes it away, as when the app goes to the background.
     pub sticky_auth: Option<bool>,
+    /// Open the system's enrollment settings when nothing is enrolled.
+    pub use_error_dialogs: Option<bool>,
     /// Prompt dialog title.
     pub title: Option<String>,
     /// Prompt dialog subtitle.
@@ -117,8 +119,9 @@ fn to_auth_options(options: NativeAuthOptions) -> Result<AuthOptions, JsError> {
     };
     Ok(AuthOptions {
         biometric_only: options.biometric_only.unwrap_or(false),
-        sensitive_transaction: options.sensitive_transaction.unwrap_or(false),
+        sensitive_transaction: options.sensitive_transaction.unwrap_or(true),
         sticky_auth: options.sticky_auth.unwrap_or(false),
+        use_error_dialogs: options.use_error_dialogs.unwrap_or(false),
         title: options.title,
         subtitle: options.subtitle,
         negative_button: options.negative_button,

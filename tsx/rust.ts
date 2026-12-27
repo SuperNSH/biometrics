@@ -12,6 +12,7 @@ function nativeOptions(options: AuthOptions): NativeAuthOptions {
   if (options.biometricOnly !== undefined) result.biometricOnly = options.biometricOnly;
   if (options.sensitiveTransaction !== undefined) result.sensitiveTransaction = options.sensitiveTransaction;
   if (options.stickyAuth !== undefined) result.stickyAuth = options.stickyAuth;
+  if (options.useErrorDialogs !== undefined) result.useErrorDialogs = options.useErrorDialogs;
   if (options.title !== undefined) result.title = options.title;
   if (options.subtitle !== undefined) result.subtitle = options.subtitle;
   if (options.negativeButton !== undefined) result.negativeButton = options.negativeButton;

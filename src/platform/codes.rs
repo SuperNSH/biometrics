@@ -31,12 +31,51 @@ pub(crate) fn windows_biometric(status: i32) -> Answer {
     fail(kind, i64::from(status))
 }
 
+pub(crate) fn apple(code: isize) -> Answer {
+    let kind = match code {
+        -1 => return Ok(false),
+        -2 | -3 | -4 | -9 => ErrorKind::Cancelled,
+        -5 => ErrorKind::PasscodeNotSet,
+        -7 => ErrorKind::NotEnrolled,
+        -8 => ErrorKind::LockedOut,
+        -6 | -11 | -12 | -13 => ErrorKind::NotAvailable,
+        -1004 => ErrorKind::NoActivity,
+        _ => ErrorKind::Backend,
+    };
+    fail(kind, code as i64)
+}
+
+pub(crate) fn apple_interrupted(code: isize) -> bool {
+    matches!(code, -4 | -1004)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn kind(answer: Answer) -> Result<bool, ErrorKind> {
         answer.map_err(|error| error.kind())
+    }
+
+    #[test]
+    fn each_apple_error_maps_to_one_code() {
+        let cases = [
+            (-1, Ok(false)),
+            (-2, Err(ErrorKind::Cancelled)),
+            (-3, Err(ErrorKind::Cancelled)),
+            (-4, Err(ErrorKind::Cancelled)),
+            (-5, Err(ErrorKind::PasscodeNotSet)),
+            (-6, Err(ErrorKind::NotAvailable)),
+            (-7, Err(ErrorKind::NotEnrolled)),
+            (-8, Err(ErrorKind::LockedOut)),
+            (-9, Err(ErrorKind::Cancelled)),
+            (-10, Err(ErrorKind::Backend)),
+            (-1004, Err(ErrorKind::NoActivity)),
+        ];
+        for (code, expected) in cases {
+            assert_eq!(kind(apple(code)), expected, "code {code}");
+        }
+        assert!(apple_interrupted(-4) && !apple_interrupted(-2));
     }
 
     #[test]
