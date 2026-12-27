@@ -71,7 +71,6 @@ async fn reader(connection: &Connection) -> Result<FprintDeviceProxy<'_>, Biomet
     let path = manager.get_default_device().await.map_err(fprintd_error)?;
     FprintDeviceProxy::builder(connection)
         .path(path)
-        .map_err(fprintd_error)?
         .build()
         .await
         .map_err(fprintd_error)
@@ -181,7 +180,7 @@ async fn polkit(ticket: &Ticket, action: &str) -> Result<bool, BiometricsError> 
     let authority = AuthorityProxy::new(&connection)
         .await
         .map_err(unavailable)?;
-    let subject = Subject::new_for_owner(std::process::id(), None, None)
+    let subject = Subject::new_for_pid(std::process::id(), None, None)
         .map_err(|_| BiometricsError::new(ErrorKind::Backend))?;
     let id = format!(
         "nsh-biometrics-{}-{}",
@@ -197,7 +196,7 @@ async fn polkit(ticket: &Ticket, action: &str) -> Result<bool, BiometricsError> 
                     &subject,
                     action,
                     &details,
-                    CheckAuthorizationFlags::AllowUserInteraction.into(),
+                    CheckAuthorizationFlags::ALLOW_USER_INTERACTION,
                     &id,
                 )
                 .await,
