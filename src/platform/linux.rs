@@ -50,6 +50,14 @@ trait FprintDevice {
     fn verify_status(&self, result: &str, done: bool) -> zbus::Result<()>;
 }
 
+async fn within<T>(limit: Duration, work: impl Future<Output = T>) -> Option<T> {
+    future::or(async { Some(work.await) }, async {
+        Timer::after(limit).await;
+        None
+    })
+    .await
+}
+
 async fn system_bus() -> zbus::Result<Connection> {
     zbus::connection::Builder::system()
         .method_timeout(CALL_LIMIT)
@@ -133,12 +141,7 @@ async fn scan(ticket: &Ticket, device: &FprintDeviceProxy<'_>) -> Result<bool, B
         if let Some(error) = interrupted(ticket, deadline) {
             break Err(error);
         }
-        let status = future::or(async { Some(statuses.next().await) }, async {
-            Timer::after(POLL).await;
-            None
-        })
-        .await;
-        match status {
+        match within(POLL, statuses.next()).await {
             Some(Some(signal)) => {
                 let Ok(args) = signal.args() else {
                     break Err(BiometricsError::new(ErrorKind::Backend));
@@ -216,7 +219,7 @@ async fn polkit(ticket: &Ticket, action: &str) -> Result<bool, BiometricsError> 
         ),
         Some(Err(error)) => polkit_error(error),
         None => {
-            let _ = authority.cancel_check_authorization(&id).await;
+            let _ = within(CALL_LIMIT, authority.cancel_check_authorization(&id)).await;
             Err(interrupted(ticket, deadline).unwrap_or(BiometricsError::new(ErrorKind::Cancelled)))
         }
     }
@@ -269,5 +272,17 @@ impl Backend for NativeBackend {
 
     fn cancel_prompt(&self) {
         self.prompts.cancel();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_call_that_never_answers_is_given_up() {
+        let never = within(Duration::from_millis(20), future::pending::<()>());
+        assert_eq!(zbus::block_on(never), None);
+        assert_eq!(zbus::block_on(within(CALL_LIMIT, async { 1 })), Some(1));
     }
 }
