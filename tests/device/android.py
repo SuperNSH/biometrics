@@ -92,6 +92,8 @@ def unlock():
 
 
 def enroll():
+    shell("settings put global hide_error_dialogs 1")
+    shell("am force-stop com.android.settings")
     unlock()
     if sdk() >= 28:
         shell("am start -a android.settings.FINGERPRINT_ENROLL")
@@ -100,15 +102,21 @@ def enroll():
         adb("wait-for-device")
         shell("am start -n com.android.settings/.fingerprint.FingerprintEnrollIntroduction")
     time.sleep(3)
+    last = None
     for _ in range(60):
         if enrolled():
             break
         found = nodes()
-        if has_field(found):
+        if tap(found, r"wait"):
+            pass
+        elif has_field(found):
             type_pin()
         elif not tap(found, r"next|start|continue|i agree|agree|more|done|got it|ok"):
             touch()
-        print(focus().replace("\n", " "), [text for text, _, _, _ in found if text], flush=True)
+        seen = [text for text, _, _, _ in found if text]
+        if seen != last:
+            print(focus().replace("\n", " "), seen, flush=True)
+            last = seen
         time.sleep(1.5)
     tap(nodes(), r"done")
     shell("input keyevent KEYCODE_HOME")
