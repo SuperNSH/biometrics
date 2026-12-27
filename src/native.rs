@@ -9,10 +9,12 @@ use crate::{AuthOptions, BiometricStrength, BiometricType, BiometricsError, Erro
 pub struct NativeAuthOptions {
     /// Require biometrics only; disallow device PIN/passcode fallback.
     pub biometric_only: Option<bool>,
-    /// Hint that the action is a sensitive transaction.
+    /// Android: ask for a confirming tap after a face or iris match. Defaults to `true`.
     pub sensitive_transaction: Option<bool>,
-    /// Keep the prompt active across app lifecycle transitions where supported.
+    /// Start the prompt again when the system takes it away, as when the app goes to the background.
     pub sticky_auth: Option<bool>,
+    /// Open the system's enrollment settings when nothing is enrolled.
+    pub use_error_dialogs: Option<bool>,
     /// Prompt dialog title.
     pub title: Option<String>,
     /// Prompt dialog subtitle.
@@ -58,7 +60,8 @@ impl NativeLocalAuth {
         auth.can_check_biometrics().await.map_err(into_js)
     }
 
-    /// Returns the enrolled biometric sensor names (`"face"`, `"fingerprint"`, `"iris"`, `"strong"`, `"weak"`).
+    /// Returns what is usable (`"face"`, `"fingerprint"`, `"iris"`, `"strong"`, `"weak"`), empty when nothing is
+    /// enrolled. On Android the sensor names are what the device has, not what the user enrolled.
     pub async fn available_biometrics(this: Instance<Self>) -> Result<Vec<String>, JsError> {
         let auth = this.with(|native| native.auth.clone());
         let kinds = auth.available_biometrics().await.map_err(into_js)?;
@@ -90,7 +93,11 @@ impl Default for NativeLocalAuth {
 }
 
 fn into_js(error: BiometricsError) -> JsError {
-    JsError::Error(error.kind().message().to_owned()).with_code(error.code())
+    let thrown = JsError::Error(error.kind().message().to_owned()).with_code(error.code());
+    match error.status() {
+        Some(status) => thrown.with("status", status),
+        None => thrown,
+    }
 }
 
 fn invalid(message: &str) -> JsError {
@@ -117,8 +124,9 @@ fn to_auth_options(options: NativeAuthOptions) -> Result<AuthOptions, JsError> {
     };
     Ok(AuthOptions {
         biometric_only: options.biometric_only.unwrap_or(false),
-        sensitive_transaction: options.sensitive_transaction.unwrap_or(false),
+        sensitive_transaction: options.sensitive_transaction.unwrap_or(true),
         sticky_auth: options.sticky_auth.unwrap_or(false),
+        use_error_dialogs: options.use_error_dialogs.unwrap_or(false),
         title: options.title,
         subtitle: options.subtitle,
         negative_button: options.negative_button,
@@ -160,6 +168,16 @@ mod tests {
             options.and_then(|o| o.biometric_strength),
             Some(BiometricStrength::Weak)
         );
+    }
+
+    #[test]
+    fn the_platform_status_reaches_javascript() {
+        let JsError::Fields(fields) =
+            into_js(BiometricsError::new(ErrorKind::Backend).with_status(-5))
+        else {
+            panic!("the error has no properties");
+        };
+        assert_eq!(fields.field("status"), Some(&(-5_i64).into()));
     }
 
     #[test]

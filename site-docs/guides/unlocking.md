@@ -43,18 +43,18 @@ Call `refresh()` to read again. The read also runs when the app becomes active, 
 
 ## Choose the options
 
-- `biometricOnly` (`biometric_only`) removes the passcode fallback on Apple and Android. Linux and Windows ignore it.
+- `biometricOnly` (`biometric_only`) asks for a biometric. A passcode, PIN or password never passes it. Windows and Linux verify the fingerprint and show no dialog.
 - `biometricStrength` (`biometric_strength`) picks the Android class, `strong` by default.
-- `title` and `subtitle` set the Android prompt text. Windows uses `title` too. Without a title, both use the reason.
-- `polkitActionId` (`polkit_action_id`) is required on Linux. Without it the call fails with `ERR_BIOMETRICS_INVALID_ARGUMENT`.
+- `title` and `subtitle` set the Android prompt text. Without a title, the reason is the title.
+- `polkitActionId` (`polkit_action_id`) is required on Linux without `biometricOnly`. Without it the call fails with `ERR_BIOMETRICS_INVALID_ARGUMENT`.
 
 An empty reason or a zero timeout also fails with `ERR_BIOMETRICS_INVALID_ARGUMENT`.
 
 ## Cancel and timeout
 
-`stopAuthentication` resolves the pending call with `ERR_BIOMETRICS_CANCELLED` at once. The system prompt stays on screen until the user answers it, and a new call fails with `ERR_BIOMETRICS_IN_PROGRESS` until then.
+`stopAuthentication` closes the prompt and resolves the pending call with `ERR_BIOMETRICS_CANCELLED`. The screen-lock screen of Android 8 and 9 cannot be closed from code.
 
-A timeout (`timeoutMs` in TSX, `timeout` in Rust) resolves the call with `ERR_BIOMETRICS_TIMEOUT` and lets the next call start. The first prompt is still on screen, so a new one can stack over it. No timeout is set by default. The Rust timer does not run on the web.
+A timeout (`timeoutMs` in TSX, `timeout` in Rust) closes the prompt and resolves the call with `ERR_BIOMETRICS_TIMEOUT`. No timeout is set by default. The Rust timer does not run on the web.
 
 ```tsx
 import { LocalAuth } from "nsh-biometrics";
@@ -91,8 +91,8 @@ pub async fn unlock_within_30_seconds() -> Result<bool, BiometricsError> {
 | `ERR_BIOMETRICS_NOT_AVAILABLE` | No biometrics or device credentials can be used here |
 | `ERR_BIOMETRICS_NOT_ENROLLED` | No biometric is enrolled |
 | `ERR_BIOMETRICS_LOCKED_OUT` | Too many failed attempts |
-| `ERR_BIOMETRICS_PERMANENTLY_LOCKED_OUT` | Defined, but the platforms report a lockout instead |
-| `ERR_BIOMETRICS_PASSCODE_NOT_SET` | No device passcode. Android reports `NOT_AVAILABLE` for this |
+| `ERR_BIOMETRICS_PERMANENTLY_LOCKED_OUT` | Android locked biometrics until the screen lock is used |
+| `ERR_BIOMETRICS_PASSCODE_NOT_SET` | No device passcode |
 | `ERR_BIOMETRICS_CANCELLED` | The user, the system or your code cancelled |
 | `ERR_BIOMETRICS_TIMEOUT` | The timeout passed |
 | `ERR_BIOMETRICS_IN_PROGRESS` | Another prompt is running |

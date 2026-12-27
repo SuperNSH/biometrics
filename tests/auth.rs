@@ -61,6 +61,20 @@ const ALL_KINDS: [(ErrorKind, &str); 11] = [
 ];
 
 #[test]
+fn a_timeout_closes_the_platform_prompt() {
+    run(async {
+        let fake = FakeBackend::new();
+        let auth = LocalAuth::with_backend(fake.clone());
+        let mut options = AuthOptions::default();
+        options.timeout = Some(Duration::from_secs(5));
+        tokio::time::pause();
+        let answer = auth.authenticate("Unlock", &options).await;
+        assert_eq!(answer.map_err(|e| e.kind()), Err(ErrorKind::Timeout));
+        assert_eq!(fake.cancels(), 1);
+    });
+}
+
+#[test]
 fn every_kind_has_its_code_and_a_message() {
     for (kind, code) in ALL_KINDS {
         let error = BiometricsError::new(kind);

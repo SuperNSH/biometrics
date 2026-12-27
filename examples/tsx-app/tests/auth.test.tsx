@@ -79,6 +79,19 @@ test("a timeout resolves with the code and the gate recovers", async () => {
   expect(await next).toBe(true);
 });
 
+test("a timeout closes the platform prompt", async () => {
+  const backend = memoryBackend();
+  const auth = new LocalAuth({ backend });
+  const timedOut = auth.authenticate({ localizedReason: "Unlock", options: { timeoutMs: 5 } });
+  await expect(timedOut).rejects.toMatchObject({ code: "ERR_BIOMETRICS_TIMEOUT" });
+  expect(backend.cancels()).toBe(1);
+});
+
+test("the platform status stays on the error", () => {
+  const error = asBiometricsError({ code: "ERR_BIOMETRICS_BACKEND", message: "failed", status: -5 });
+  expect((error as { status?: number }).status).toBe(-5);
+});
+
 test("a late finishPrompt after a timeout does not disturb the newer call", async () => {
   const answers: Array<(passed: boolean) => void> = [];
   const backend: AuthBackend = {

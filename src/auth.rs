@@ -15,7 +15,7 @@ type Answer = Result<bool, BiometricsError>;
 
 #[derive(Default)]
 struct Gate {
-    busy: bool,
+    busy: Option<u64>,
     next_id: u64,
     waiting: Option<(u64, oneshot::Sender<Answer>)>,
 }
@@ -80,12 +80,12 @@ impl LocalAuth {
         let (sender, receiver) = oneshot::channel();
         let generation = {
             let mut gate = self.shared.gate();
-            if gate.busy {
+            if gate.busy.is_some() {
                 return Err(BiometricsError::new(ErrorKind::InProgress));
             }
-            gate.busy = true;
             let generation = gate.next_id;
             gate.next_id += 1;
+            gate.busy = Some(generation);
             gate.waiting = Some((generation, sender));
             generation
         };
@@ -93,7 +93,7 @@ impl LocalAuth {
         let done: PromptDone = Box::new(move |answer| answered(&shared, generation, answer));
         if let Err(error) = self.shared.backend.start_prompt(reason, options, done) {
             let mut gate = self.shared.gate();
-            gate.busy = false;
+            gate.busy = None;
             gate.waiting = None;
             return Err(error);
         }
@@ -109,7 +109,10 @@ impl LocalAuth {
                     answer = receiver => answer,
                     _ = tokio::time::sleep(timeout) => {
                         owner.armed = false;
-                        free_after_timeout(&self.shared, generation);
+                        if claim_timeout(&self.shared, generation) {
+                            self.shared.backend.cancel_prompt();
+                            release(&self.shared, generation);
+                        }
                         Ok(Err(BiometricsError::new(ErrorKind::Timeout)))
                     }
                 }
@@ -125,7 +128,7 @@ impl LocalAuth {
     pub async fn stop_authentication(&self) -> Result<bool, BiometricsError> {
         let (waiting, busy) = {
             let mut gate = self.shared.gate();
-            (gate.waiting.take(), gate.busy)
+            (gate.waiting.take(), gate.busy.is_some())
         };
         if let Some((_, sender)) = waiting {
             let _ = sender.send(Err(BiometricsError::new(ErrorKind::Cancelled)));
@@ -146,28 +149,32 @@ impl Default for LocalAuth {
 fn answered(shared: &Shared, generation: u64, answer: Answer) {
     let waiting = {
         let mut gate = shared.gate();
-        if matches!(&gate.waiting, Some((id, _)) if *id == generation) {
-            let (_, sender) = gate.waiting.take().unwrap();
-            gate.busy = false;
-            Some(sender)
-        } else if gate.waiting.is_none() && gate.busy {
-            gate.busy = false;
-            None
-        } else {
-            None
+        if gate.busy != Some(generation) {
+            return;
         }
+        gate.busy = None;
+        gate.waiting.take()
     };
-    if let Some(sender) = waiting {
+    if let Some((_, sender)) = waiting {
         let _ = sender.send(answer);
     }
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn free_after_timeout(shared: &Shared, generation: u64) {
+fn claim_timeout(shared: &Shared, generation: u64) -> bool {
     let mut gate = shared.gate();
-    if matches!(&gate.waiting, Some((id, _)) if *id == generation) {
-        gate.waiting = None;
-        gate.busy = false;
+    if !matches!(&gate.waiting, Some((id, _)) if *id == generation) {
+        return false;
+    }
+    gate.waiting = None;
+    true
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn release(shared: &Shared, generation: u64) {
+    let mut gate = shared.gate();
+    if gate.busy == Some(generation) {
+        gate.busy = None;
     }
 }
 

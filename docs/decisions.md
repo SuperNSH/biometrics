@@ -2,25 +2,19 @@
 
 Each entry says what was chosen and why. `docs/parity.md` lists what each API does on each platform.
 
-## The prompt comes from robius-authentication, on every platform
+## The library owns each platform's prompt
 
-The brief says to use `robius-authentication` for the prompt and not to rewrite it. Its 0.3.1 API has a callback and no cancel. So the library calls it on Apple, Android, Windows and Linux, and writes only what robius lacks: availability, the gate, the error codes and the NSH surface.
+`robius-authentication` has no cancel, falls back to the account password on Windows, and does not report enrollment or permanent lockout on Android. So the library calls `LAContext`, `BiometricPrompt`, Windows Hello, the Windows Biometric Framework, polkit and fprintd itself. `stopAuthentication`, a dropped call and a timeout close the prompt.
 
-Consequence: `stop_authentication` and dropping a call cannot dismiss the system prompt. The call resolves at once with `ERR_BIOMETRICS_CANCELLED`, and the gate stays closed until the system answers, so a second prompt never appears on top of the first. A call with a `timeout` is the exception, and the option is off by default (see below). The alternative, calling `LAContext` ourselves on Apple, would make Apple cancellable and leave Android and Windows not. That is a bigger change than the brief asks for, so it waits for a reason.
+`biometricOnly` is never passed by a passcode, PIN or password. Windows Hello always allows a PIN, so Windows verifies the fingerprint through the Biometric Framework instead, and a machine with only a face fails with `NOT_AVAILABLE`. polkit cannot exclude the password, so Linux verifies through fprintd.
 
 ## One gate per process, and an answer frees it
 
-`LocalAuth::new()` returns one shared handle per process. `with_backend` gives a handle its own gate, for tests and fakes. The gate is busy from the start of a call until the platform answers, not until the call is resolved. A late answer after a cancel is dropped, because the call has already resolved. A `timeout` call ends that busy period early; the next entry says what that trades.
+`LocalAuth::new()` returns one shared handle per process. `with_backend` gives a handle its own gate, for tests and fakes. The gate is busy from the start of a call until the call is resolved by the platform, a cancel, a drop or a timeout. A late answer is dropped.
 
-A call dropped before its answer cancels the native prompt (`cancel_prompt`). That is the closest the library can get, given the previous decision.
+## A timeout is opt-in
 
-## A timeout is opt-in, and it frees the gate early
-
-`timeout` on `AuthOptions` races the platform answer against a tokio timer. When the timer wins, the call resolves `ERR_BIOMETRICS_TIMEOUT` and the gate is force-freed, so the app can call again at once. A generation guard drops the platform's answer to the timed-out call, whenever it arrives after that.
-
-The trade: the system prompt stays on screen, so the next call puts a new prompt on top of the still-visible first one. That is why `timeout` is off by default.
-
-The timer needs tokio's `time` feature, which the library now enables. On `wasm32` the timer is compiled out, because tokio has no timer driver there. The web has no prompt to time out, and the TypeScript layer runs its own watchdog for `timeout`, forwarding `timeoutMs` to the native options so the Rust gate frees on the same deadline.
+`timeout` on `AuthOptions` races the platform answer against a tokio timer. When the timer wins, the prompt is closed, the call resolves `ERR_BIOMETRICS_TIMEOUT` and the gate is free. On `wasm32` the timer is compiled out, and the TypeScript layer runs its own.
 
 A `timeout` of zero is `ERR_BIOMETRICS_INVALID_ARGUMENT`, refused before the gate is claimed, like an empty reason.
 
@@ -32,15 +26,7 @@ A `timeout` of zero is `ERR_BIOMETRICS_INVALID_ARGUMENT`, refused before the gat
 
 The brief's ten codes are in `error.rs`, with two additions: `ERR_BIOMETRICS_INVALID_ARGUMENT`, for an empty reason and for a Linux call with no polkit action, and `ERR_BIOMETRICS_TIMEOUT`, for the opt-in `timeout`. Without the first, those cases would have to be reported as `ERR_BIOMETRICS_BACKEND`, which says something false about the platform.
 
-`ERR_BIOMETRICS_PERMANENTLY_LOCKED_OUT` is in the enum and the fake backend returns it. robius-authentication 0.3.1 maps Android's permanent lockout to `Exhausted`, and the library cannot tell the two apart without its own Android callback. The row is marked Partial in `parity.md`.
-
-Platform status codes are kept where robius gives one. robius 0.3.1 gives none on Apple, so Apple's `LAError` code is not in the error.
-
-## robius remaps: `UserFallback` and `Timeout`
-
-robius-authentication reports `UserFallback` when the user taps the passcode-fallback button and backs out, which happens on Apple's biometric-only policy. That is a user cancel, so it maps to `ERR_BIOMETRICS_CANCELLED`, not `ERR_BIOMETRICS_BACKEND`.
-
-robius's `Timeout` maps to `ERR_BIOMETRICS_TIMEOUT`, the code the opt-in `timeout` option resolves with.
+The platform's own error number is kept in `status`, in Rust and in TSX.
 
 ## Availability is a signal that wakes only on change
 
@@ -50,9 +36,9 @@ robius's `Timeout` maps to `ERR_BIOMETRICS_TIMEOUT`, the code the opt-in `timeou
 
 NSH 0.4.0's web runtime shipped no `lifecycle` accessor, so a TS import of `lifecycle` from `"nsh"` stayed `undefined` there and the packaged web app crashed at mount. NSH 0.5's and 0.6.0's web runtime export it from `"nsh"` (`nsh-platform-web/web/nsh.js` in v0.6.0) and follow the page's visibility, so the foreground re-check runs on the web too. The TypeScript read still treats a missing `lifecycle` as `"active"`, which costs nothing and keeps an older runtime from crashing. The Rust read reads the engine's own lifecycle.
 
-## Apple availability through LAContext, not robius
+## Apple availability through LAContext
 
-robius has no availability query. The library asks `LAContext.canEvaluatePolicy` for the two policies it needs (device owner, and biometrics only) and reads `biometryType`. Each query uses a fresh `LAContext`, since the brief's sources say a used one can skip the prompt.
+Each query and each prompt uses a fresh `LAContext`, since a used one can skip the prompt.
 
 ## Apple availability gates on enrollment
 
@@ -60,37 +46,23 @@ robius has no availability query. The library asks `LAContext.canEvaluatePolicy`
 
 ## Android: the application context, not the Activity
 
-The brief says to find the current Activity through `ActivityThread` by reflection. The library uses `ActivityThread.currentApplication()` instead. It is a public static method, so it needs no reflection on hidden fields. The framework's `BiometricPrompt` and `BiometricManager` take any `Context`, and the prompt is a system dialog, so it does not need an Activity. If the runtime has not created the application yet, the call reports `ERR_BIOMETRICS_NO_ACTIVITY`.
+NSH stores the VM and the application context in `ndk_context`. `BiometricPrompt` takes any `Context` and is a system dialog. Two small Java classes receive the callbacks, compiled by `build.rs` and loaded from memory, because a native thread cannot find app classes by name.
 
-NSH does not start `ndk-context`, so `ensure_context` finds the VM through `libnativehelper.so` and `JNI_GetCreatedJavaVMs`, as `nsh-secure-storage` does, and installs the context once. `ndk-context` asserts a second initialize, so `ensure_context` adopts an existing context or initializes one (see below).
-
-The prompt start runs on the engine thread, unlike the availability queries, which the blocking pool answers: the `Backend` trait's `start_prompt` is synchronous by design, and robius's Android prompt does all its JNI work in that call. The first prompt of a process also loads robius's dex class, so it can drop frames. Warming the class is not possible from this library; robius keeps it private.
-
-### ndk-context is adopted when another crate installed one
-
-`ndk_context::initialize_android_context` asserts when a context already exists, and another library in the process can have installed one. `ensure_context` therefore probes `ndk_context::android_context()` inside `catch_unwind`. A probe that returns means a context exists, and the library adopts it. A probe that panics means none exists, and the library initializes one. A mutex serializes the probe and the initialize. The probe panics once on a fresh process, and a silent panic hook keeps that out of the log; a build with `panic = "abort"` cannot use the probe and aborts there instead.
-
-### USE_BIOMETRIC is declared by the app
-
-`android.permission.USE_BIOMETRIC` must be in the app's manifest. A library crate cannot write permissions into an app's manifest itself; with NSH 0.11.1, each app declares it under `android.permissions` in `nsh.json`, as `examples/demo/nsh.json` does. Without it, a prompt on Android fails with the framework's `SecurityException`, which robius reports as `ERR_BIOMETRICS_BACKEND`.
+Android 8 has no `BiometricPrompt`: `biometricOnly` uses `FingerprintManager` with the reason in a toast, and other calls open the screen-lock check.
 
 ## Windows: the blocking call uses windows-future's `join`
 
-`UserConsentVerifier::CheckAvailabilityAsync` returns an `IAsyncOperation`. Waiting for it on a blocking-pool thread needs `join()`, which `windows-future` 0.3.2 provides only with its `std` feature. The `windows` crate does not turn that feature on, so the library enables it. The version matches the one `windows` 0.62.2 resolves.
-
-Windows Hello reports one answer for the device, so `available_biometrics` reports `strong` when it is available and nothing otherwise. The prompt always allows the PIN, which Hello requires, so `biometric_only` has no effect on Windows.
+`CheckAvailabilityAsync` returns an `IAsyncOperation`. Waiting for it needs `join()`, which `windows-future` provides only with its `std` feature.
 
 ## Windows: COM initialization is balanced
 
 The Windows calls need COM initialized on the thread that runs them. The library initializes the Windows Runtime with `RoInitialize`, and a guard calls `RoUninitialize` on drop, so the thread is left as it found it. When `RoInitialize` answers `RPC_E_CHANGED_MODE`, another library initialized the thread in a different apartment, and the release is skipped: this library did not do the initialize.
 
-## Linux: zbus 6 for the queries, robius for the prompt
+## Linux: polkit and fprintd
 
-robius-authentication 0.3.1 uses zbus 5 for the prompt. The library's availability queries use zbus 6.2.1 and zbus_polkit 6.0.0, the newest versions. Both versions can live in one build, so the prompt keeps robius's own.
-
-- `is_device_supported` is true when polkit's authority answers on the system bus. polkit does not say whether an authentication agent will answer, so a prompt with no agent fails when it runs, with `ERR_BIOMETRICS_NOT_AVAILABLE`.
-- `can_check_biometrics` and `available_biometrics` ask fprintd (`net.reactivated.Fprint`) for the fingers enrolled by `$USER` on the default device. No fprintd is not an error; it is no biometric.
-- `authenticate` needs `polkit_action_id`, which names an action in a policy file the app installs. The library has no default action, since a default would prompt for an unrelated privilege.
+- `is_device_supported` is true when polkit answers on the system bus or fprintd has a finger. polkit does not say whether an agent will answer, so a prompt with no agent fails when it runs, with `ERR_BIOMETRICS_NOT_AVAILABLE`.
+- `can_check_biometrics` asks fprintd for the calling user's fingers. No fprintd is not an error.
+- Without `biometricOnly`, `authenticate` needs `polkit_action_id`. There is no default, since one would ask for an unrelated privilege.
 
 ## An empty polkit action is refused like a missing one
 
@@ -108,7 +80,7 @@ Apple requires `NSFaceIDUsageDescription` for Face ID. NSH 0.4.0 rejected an `io
 
 ## Options a platform cannot apply are accepted
 
-The brief lists `negative_button`, `fallback_title` and `cancel_title`, and robius-authentication takes none of them. They are accepted and passed through, and the platform shows its own text. `sensitive_transaction`, `sticky_auth` and `useErrorDialogs` are accepted for the same reason. Each is marked in `parity.md`.
+A platform ignores an option it has no control for. `README.md` says which platform uses which.
 
 ## The TypeScript gate mirrors the Rust gate
 
@@ -125,10 +97,9 @@ The brief lists `negative_button`, `fallback_title` and `cancel_title`, and robi
 - `tests/auth.rs` runs `LocalAuth` through `FakeBackend` on every runner, covering the gate, cancel, drop, each code and each start failure.
 - `tests/availability.rs` runs the reactive read on `Headless`, with a manual clock. It covers change-only wakes, the foreground re-check, a background pause and a failed check.
 - `examples/rust-app/tests/app.rs` exercises the Rust example on `Headless` with `FakeBackend`.
-- The robius mapping has unit tests in `src/platform/robius.rs`, which run on Linux, macOS and Windows.
+- The platform code mappings have unit tests in `src/platform/codes.rs`.
+- `tests/linux.rs`, `tests/linux_polkit.rs` and `tests/windows.rs` run the real platform code, and `tests/device` runs on Android emulators and the iOS simulator.
 - The TypeScript tests in `examples/tsx-app/tests/` use `memoryBackend`, so the gate and the availability read run without the native crate's answers.
-
-No test shows a real prompt. A test that opened one could hang on a runner whose account has a password. `App.tsx` and the TypeScript tests press only Stop, which needs no prompt.
 
 ## The web demo deploys to GitHub Pages
 
@@ -139,6 +110,5 @@ NSH's web build is static with relative asset paths, so it serves from the `/bio
 Each direct dependency is the newest stable release on crates.io on 2026-11-07, as `docs/brief.md` asks, with two pins that a newer release would break:
 
 - `windows-future` is 0.3.2, the version `windows` 0.62.2 resolves. A different version would give a different `IAsyncOperation` type.
-- `libc` is 0.2.191. Its 1.0 release is an alpha.
 
 The web once pinned `wasm-bindgen` to `=0.2.129`, the release `nsh` 0.4.0 runs; the pins left with the WebAuthn check the web module no longer makes.

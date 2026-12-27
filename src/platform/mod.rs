@@ -2,15 +2,11 @@
 mod android;
 #[cfg(target_vendor = "apple")]
 mod apple;
+mod codes;
 #[cfg(target_os = "linux")]
 mod linux;
-#[cfg(any(
-    target_vendor = "apple",
-    target_os = "android",
-    target_os = "linux",
-    target_os = "windows"
-))]
-mod robius;
+#[cfg(not(target_arch = "wasm32"))]
+mod prompt;
 #[cfg(not(any(
     target_vendor = "apple",
     target_os = "android",
@@ -42,5 +38,5 @@ use unsupported::NativeBackend;
 use windows::NativeBackend;
 
 pub(crate) fn default_backend() -> Arc<dyn Backend> {
-    Arc::new(NativeBackend)
+    Arc::<NativeBackend>::default()
 }

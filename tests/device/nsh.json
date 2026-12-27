@@ -1,0 +1,11 @@
+{
+  "name": "nsh-biometrics device test",
+  "id": "dev.supernsh.biometrics.device",
+  "version": "0.1.0",
+  "build": 1,
+  "entry": "App.tsx",
+  "capabilities": {},
+  "dependencies": {
+    "nsh-biometrics": { "path": "../.." }
+  }
+}
