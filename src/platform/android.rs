@@ -1,13 +1,9 @@
-use std::{
-    ffi::c_void,
-    panic::{AssertUnwindSafe, catch_unwind},
-    sync::Mutex,
-};
+use std::panic::catch_unwind;
 
 use jni::{
     Env, JavaVM, jni_sig, jni_str,
     objects::{JObject, JValue},
-    sys::{jint, jsize},
+    sys::jint,
 };
 
 use super::robius::{off_engine, start_prompt};
@@ -24,85 +20,29 @@ const BIOMETRIC_WEAK: jint = 0x00FF;
 const BIOMETRIC_SUCCESS: jint = 0;
 const SDK_WITH_AUTHENTICATORS: jint = 30;
 
-type GetCreatedVms = unsafe extern "C" fn(*mut *mut jni::sys::JavaVM, jsize, *mut jsize) -> jint;
-
-static CONTEXT: Mutex<bool> = Mutex::new(false);
-
 impl From<jni::errors::Error> for BiometricsError {
     fn from(_: jni::errors::Error) -> Self {
         BiometricsError::new(ErrorKind::Backend)
     }
 }
 
-fn find_vm() -> Result<*mut jni::sys::JavaVM, BiometricsError> {
-    // SAFETY: the names are valid C strings, and the symbol is called with the signature the JNI specification gives it.
-    unsafe {
-        let library = libc::dlopen(c"libnativehelper.so".as_ptr(), libc::RTLD_NOW);
-        if library.is_null() {
-            return Err(BiometricsError::new(ErrorKind::Backend));
-        }
-        let symbol = libc::dlsym(library, c"JNI_GetCreatedJavaVMs".as_ptr());
-        if symbol.is_null() {
-            return Err(BiometricsError::new(ErrorKind::Backend));
-        }
-        let get: GetCreatedVms = std::mem::transmute::<*mut c_void, GetCreatedVms>(symbol);
-        let mut vm = std::ptr::null_mut();
-        let mut count: jsize = 0;
-        if get(&mut vm, 1, &mut count) != 0 || count < 1 || vm.is_null() {
-            return Err(BiometricsError::new(ErrorKind::Backend));
-        }
-        Ok(vm)
-    }
-}
-
 fn attached<R>(
     work: impl FnOnce(&mut Env<'_>) -> Result<R, BiometricsError>,
 ) -> Result<R, BiometricsError> {
-    let vm = find_vm()?;
-    // SAFETY: the pointer came from the runtime's own `JNI_GetCreatedJavaVMs`, and the VM lives as long as the process.
+    let vm = handles()?.vm().cast::<jni::sys::JavaVM>();
+    // SAFETY: NSH stores the process's own VM in ndk_context, and it lives as long as the process.
     unsafe { JavaVM::from_raw(vm) }.attach_current_thread(work)
 }
 
-fn application<'local>(env: &mut Env<'local>) -> Result<JObject<'local>, BiometricsError> {
-    let application = env
-        .call_static_method(
-            jni_str!("android/app/ActivityThread"),
-            jni_str!("currentApplication"),
-            jni_sig!("()Landroid/app/Application;"),
-            &[],
-        )?
-        .l()?;
-    if application.is_null() {
-        return Err(BiometricsError::new(ErrorKind::NoActivity));
-    }
-    Ok(application)
+fn handles() -> Result<ndk_context::AndroidContext, BiometricsError> {
+    catch_unwind(ndk_context::android_context).map_err(|_| BiometricsError::new(ErrorKind::Backend))
 }
 
-fn ensure_context() -> Result<(), BiometricsError> {
-    let mut ready = CONTEXT
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    if *ready {
-        return Ok(());
-    }
-    let previous = std::panic::take_hook();
-    std::panic::set_hook(Box::new(|_| {}));
-    let probe = catch_unwind(AssertUnwindSafe(ndk_context::android_context));
-    std::panic::set_hook(previous);
-    if probe.is_ok() {
-        *ready = true;
-        return Ok(());
-    }
-    let vm = find_vm()?;
-    let context = attached(|env| {
-        let app = application(env)?;
-        let global = env.new_global_ref(app)?;
-        Ok::<_, BiometricsError>(global.into_raw().cast::<c_void>())
-    })?;
-    // SAFETY: the VM and the application are the process's own, and the probe showed nothing is installed.
-    unsafe { ndk_context::initialize_android_context(vm.cast(), context) };
-    *ready = true;
-    Ok(())
+fn application<'local>(env: &mut Env<'local>) -> Result<JObject<'local>, BiometricsError> {
+    let raw: jni::sys::jobject = handles()?.context().cast();
+    // SAFETY: NSH stores a global reference to the application context, which is never deleted.
+    let borrowed = unsafe { env.as_cast_raw::<JObject>(&raw) }?;
+    Ok(env.new_local_ref(&*borrowed)?)
 }
 
 async fn query<R: Send + 'static>(
@@ -241,7 +181,6 @@ impl Backend for NativeBackend {
         options: &AuthOptions,
         done: PromptDone,
     ) -> Result<(), BiometricsError> {
-        ensure_context()?;
         start_prompt(reason, options, !options.biometric_only, done)
     }
 
