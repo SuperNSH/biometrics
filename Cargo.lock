@@ -1534,6 +1534,7 @@ dependencies = [
  "block2",
  "futures-lite",
  "jni 0.22.4",
+ "log",
  "ndk-context",
  "nsh-core",
  "nsh-engine",

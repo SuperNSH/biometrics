@@ -171,6 +171,7 @@ def run(name, actor=None):
     shell(f"am force-stop {HOST}")
     shell("input keyevent KEYCODE_WAKEUP")
     shell("wm dismiss-keyguard")
+    adb("logcat", "-c")
     stop = threading.Event()
     problems = []
     thread = threading.Thread(target=actor, args=(stop, problems)) if actor else None
@@ -182,6 +183,10 @@ def run(name, actor=None):
         thread.join()
     if code != 0:
         problems.append(f"nsh test exited with {code}")
+    if problems:
+        relevant = re.compile(r"biometric|fingerprint|nsh|exception|androidruntime", re.IGNORECASE)
+        lines = [line for line in adb("logcat", "-d").splitlines() if relevant.search(line)]
+        print("\n".join(lines[-80:]), flush=True)
     print("::endgroup::", flush=True)
     for problem in problems:
         FAILURES.append(f"{name}: {problem}")

@@ -38,7 +38,8 @@ type Answer = Result<bool, BiometricsError>;
 struct Failure(BiometricsError);
 
 impl From<jni::errors::Error> for Failure {
-    fn from(_: jni::errors::Error) -> Self {
+    fn from(error: jni::errors::Error) -> Self {
+        log::warn!("nsh-biometrics: {error}");
         Self(BiometricsError::new(ErrorKind::Backend))
     }
 }

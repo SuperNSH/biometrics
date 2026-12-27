@@ -38,6 +38,7 @@ objc2-local-authentication = { version = "0.3.2", default-features = false, feat
 [target.'cfg(target_os = "android")'.dependencies]
 futures-lite = "2.6.1"
 jni = "0.22.4"
+log = "0.4.29"
 ndk-context = "0.1.1"
 nsh-platform-android = { version = "0.11.1", default-features = false }
 
