@@ -16,7 +16,7 @@ summary: Public exports of nsh-biometrics in both languages.
 
 - **Authentication:** `LocalAuth` with `isDeviceSupported`, `canCheckBiometrics`, `getAvailableBiometrics`, `authenticate({ localizedReason, options })` and `stopAuthentication`. Types: `AuthenticateArgs`, `AuthOptions`, `BiometricStrength`, `BiometricType`.
 - **Reactive availability:** `useBiometricAvailability`, with types `UseBiometricAvailabilityOptions`, `BiometricAvailability`, `Availability`, `AvailabilityState`.
-- **Errors:** `BiometricsError`, `BiometricsErrorCode`, `biometricsError`, `asBiometricsError`.
+- **Errors:** `BiometricsError` (`code`, `message`, `status`), `BiometricsErrorCode`, `biometricsError`, `asBiometricsError`.
 - **Backends:** `AuthBackend`, `rustBackend` (the default), `memoryBackend` with `MemoryAuth` and `MemoryAuthConfig`.
 
 ## Subpaths

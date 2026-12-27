@@ -25,7 +25,7 @@ TSX imports come from `nsh-biometrics`, `nsh-biometrics/rust` and `nsh-biometric
 
 ## Quick start
 
-Ask for authentication with a reason the user can read. Linux also needs a polkit action id, and the other platforms ignore it.
+Ask for authentication with a reason the user can read. Linux also needs a polkit action id.
 
 ```tsx
 import { signal, Text, View } from "nsh";
@@ -71,7 +71,7 @@ pub async fn unlock() -> Result<bool, BiometricsError> {
 ## Platform setup
 
 - **iOS:** the crate declares a default `NSFaceIDUsageDescription`. Set your own wording under `ios.infoPlist` in the app's `nsh.json`.
-- **Android:** the crate declares the `USE_BIOMETRIC` permission.
+- **Android:** the crate declares the `USE_BIOMETRIC` and `USE_FINGERPRINT` permissions.
 - **Linux:** pass a polkit action id, and install a policy file that defines that action.
 
 ```json
@@ -88,16 +88,14 @@ pub async fn unlock() -> Result<bool, BiometricsError> {
 | --- | --- | --- |
 | iOS, macOS | LocalAuthentication | `face`, `fingerprint` or `iris`, only when one is enrolled |
 | Android | BiometricPrompt | `strong` or `weak`, plus the sensor features the device has |
-| Windows | Windows Hello | `strong` when Windows Hello is available |
+| Windows | Windows Hello | `fingerprint`, `face` or `iris` as enrolled, plus `strong` |
 | Linux | polkit | `fingerprint` when fprintd has an enrolled finger |
 | Web | None | Nothing. `authenticate` fails with `ERR_BIOMETRICS_NOT_AVAILABLE` |
 
 ## Limits
 
-- No real system prompt has been shown by this code, and it has not been run on a real device. CI compiles the platform code and tests it against scripted results.
-- The system prompt cannot be dismissed from code. See [Prompts, timeouts and errors](/biometrics/latest/docs/guides/unlocking/).
-- `sensitiveTransaction`, `stickyAuth`, `useErrorDialogs` (TSX only), the Android negative button text and Apple's fallback and cancel titles are accepted and have no effect.
-- Permanent lockout is reported as `ERR_BIOMETRICS_LOCKED_OUT`.
-- On Windows, `strong` does not mean a fingerprint or face sensor exists. A PIN-only device reports it too.
+- Builds and passes tests in CI. Not yet tried on a real device.
+- `useErrorDialogs` does nothing on iOS and Linux.
+- Linux cannot show the reason: polkit shows the message in the action's policy file.
 
 See the [parity notes](https://github.com/SuperNSH/biometrics/blob/master/docs/parity.md) for the full mapping to `local_auth`.
