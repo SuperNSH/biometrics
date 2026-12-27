@@ -109,8 +109,9 @@ impl LocalAuth {
                     answer = receiver => answer,
                     _ = tokio::time::sleep(timeout) => {
                         owner.armed = false;
-                        if free_after_timeout(&self.shared, generation) {
+                        if claim_timeout(&self.shared, generation) {
                             self.shared.backend.cancel_prompt();
+                            release(&self.shared, generation);
                         }
                         Ok(Err(BiometricsError::new(ErrorKind::Timeout)))
                     }
@@ -160,14 +161,21 @@ fn answered(shared: &Shared, generation: u64, answer: Answer) {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn free_after_timeout(shared: &Shared, generation: u64) -> bool {
+fn claim_timeout(shared: &Shared, generation: u64) -> bool {
     let mut gate = shared.gate();
     if !matches!(&gate.waiting, Some((id, _)) if *id == generation) {
         return false;
     }
     gate.waiting = None;
-    gate.busy = None;
     true
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn release(shared: &Shared, generation: u64) {
+    let mut gate = shared.gate();
+    if gate.busy == Some(generation) {
+        gate.busy = None;
+    }
 }
 
 struct Owner {
