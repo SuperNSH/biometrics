@@ -13,6 +13,7 @@ use crate::{
     options::{AuthOptions, BiometricType},
 };
 
+#[derive(Default)]
 pub(crate) struct NativeBackend;
 
 const BIOMETRIC_STRONG: jint = 0x000F;

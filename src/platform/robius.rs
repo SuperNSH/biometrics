@@ -1,5 +1,7 @@
 use std::sync::{Mutex, PoisonError};
 
+pub(crate) use super::prompt::off_engine;
+
 use robius_authentication as robius;
 
 use crate::{
@@ -7,14 +9,6 @@ use crate::{
     error::{BiometricsError, ErrorKind},
     options::{AuthOptions, BiometricStrength},
 };
-
-pub(crate) async fn off_engine<R: Send + 'static>(
-    work: impl FnOnce() -> R + Send + 'static,
-) -> Result<R, BiometricsError> {
-    nsh_core::prelude::blocking(work)
-        .await
-        .map_err(|_| BiometricsError::new(ErrorKind::Backend))
-}
 
 pub(crate) fn start_prompt(
     reason: &str,

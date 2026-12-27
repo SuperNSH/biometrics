@@ -7,6 +7,7 @@ use crate::{
     options::{AuthOptions, BiometricType},
 };
 
+#[derive(Default)]
 pub(crate) struct NativeBackend;
 
 fn can_evaluate(policy: LAPolicy) -> bool {

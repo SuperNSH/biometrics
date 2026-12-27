@@ -8,6 +8,7 @@ use crate::{
     options::{AuthOptions, BiometricType},
 };
 
+#[derive(Default)]
 pub(crate) struct NativeBackend;
 
 #[zbus::proxy(
