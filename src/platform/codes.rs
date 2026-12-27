@@ -49,6 +49,58 @@ pub(crate) fn apple_interrupted(code: isize) -> bool {
     matches!(code, -4 | -1004)
 }
 
+pub(crate) fn polkit_result(authorized: bool, challenge: bool, dismissed: bool) -> Answer {
+    if authorized {
+        Ok(true)
+    } else if dismissed {
+        Err(BiometricsError::new(ErrorKind::Cancelled))
+    } else if challenge {
+        Err(BiometricsError::new(ErrorKind::NotAvailable))
+    } else {
+        Ok(false)
+    }
+}
+
+pub(crate) fn polkit_error(name: &str) -> Answer {
+    let kind = match name.rsplit('.').next().unwrap_or_default() {
+        "NotAuthorized" => return Ok(false),
+        "Cancelled" => ErrorKind::Cancelled,
+        // why: polkit answers Failed for an action that no policy file registers.
+        "Failed" | "NotSupported" | "NoAgent" | "NoReply" | "Timeout" | "TimedOut"
+        | "ServiceUnknown" | "NameHasNoOwner" | "AccessDenied" => ErrorKind::NotAvailable,
+        _ => ErrorKind::Backend,
+    };
+    Err(BiometricsError::new(kind))
+}
+
+pub(crate) fn fprintd_status(result: &str, done: bool) -> Option<Answer> {
+    Some(match result {
+        "verify-match" => Ok(true),
+        "verify-no-match" => Ok(false),
+        "verify-retry-scan"
+        | "verify-swipe-too-short"
+        | "verify-finger-not-centered"
+        | "verify-remove-and-retry"
+            if !done =>
+        {
+            return None;
+        }
+        "verify-disconnected" => Err(BiometricsError::new(ErrorKind::NotAvailable)),
+        _ => Err(BiometricsError::new(ErrorKind::Backend)),
+    })
+}
+
+pub(crate) fn fprintd_error(name: &str) -> BiometricsError {
+    let kind = match name.rsplit('.').next().unwrap_or_default() {
+        "AlreadyInUse" => ErrorKind::InProgress,
+        "NoEnrolledPrints" => ErrorKind::NotEnrolled,
+        "NoSuchDevice" | "PermissionDenied" | "ServiceUnknown" | "NameHasNoOwner"
+        | "AccessDenied" => ErrorKind::NotAvailable,
+        _ => ErrorKind::Backend,
+    };
+    BiometricsError::new(kind)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -76,6 +128,51 @@ mod tests {
             assert_eq!(kind(apple(code)), expected, "code {code}");
         }
         assert!(apple_interrupted(-4) && !apple_interrupted(-2));
+    }
+
+    #[test]
+    fn polkit_passes_only_an_authorized_subject() {
+        assert_eq!(kind(polkit_result(true, false, false)), Ok(true));
+        assert_eq!(kind(polkit_result(false, false, false)), Ok(false));
+        assert_eq!(
+            kind(polkit_result(false, true, true)),
+            Err(ErrorKind::Cancelled)
+        );
+        assert_eq!(
+            kind(polkit_result(false, true, false)),
+            Err(ErrorKind::NotAvailable)
+        );
+        let errors = [
+            ("NotAuthorized", Ok(false)),
+            ("Cancelled", Err(ErrorKind::Cancelled)),
+            ("Failed", Err(ErrorKind::NotAvailable)),
+            ("CancellationIdNotUnique", Err(ErrorKind::Backend)),
+        ];
+        for (name, expected) in errors {
+            let name = format!("org.freedesktop.PolicyKit1.Error.{name}");
+            assert_eq!(kind(polkit_error(&name)), expected, "{name}");
+        }
+    }
+
+    #[test]
+    fn only_a_matched_finger_passes_fprintd() {
+        let status = |result, done| fprintd_status(result, done).map(kind);
+        assert_eq!(status("verify-match", true), Some(Ok(true)));
+        assert_eq!(status("verify-no-match", true), Some(Ok(false)));
+        assert_eq!(status("verify-retry-scan", false), None);
+        assert_eq!(status("verify-remove-and-retry", false), None);
+        assert_eq!(
+            status("verify-disconnected", true),
+            Some(Err(ErrorKind::NotAvailable))
+        );
+        assert_eq!(
+            status("verify-unknown-error", true),
+            Some(Err(ErrorKind::Backend))
+        );
+        assert_eq!(
+            fprintd_error("net.reactivated.Fprint.Error.AlreadyInUse").kind(),
+            ErrorKind::InProgress
+        );
     }
 
     #[test]

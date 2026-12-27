@@ -53,6 +53,8 @@ windows = { version = "0.62.2", features = [
 windows-future = { version = "0.3.2", features = ["std"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
+async-io = "2.6.0"
+futures-lite = "2.6.1"
 zbus = "6.2.1"
 zbus_polkit = "6.0.0"
 
