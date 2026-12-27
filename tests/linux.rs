@@ -224,7 +224,10 @@ fn the_linux_backend_against_a_mock_system_bus() {
     assert_eq!(ask(options(true, None, 10)), Ok(true));
 
     mock.state().verdict = None;
-    let before = (mock.state().stops, mock.state().releases);
+    let before = {
+        let state = mock.state();
+        (state.stops, state.releases)
+    };
     assert_eq!(
         ask(options(true, None, 1)).map_err(|e| e.kind()),
         Err(ErrorKind::Timeout)
@@ -247,7 +250,11 @@ fn the_linux_backend_against_a_mock_system_bus() {
     mock.wait_until("CancelCheckAuthorization after a timeout", |state| {
         state.cancelled.len() == 1
     });
-    assert_eq!(mock.state().cancelled, mock.state().checks[..1]);
+    let (cancelled, first_check) = {
+        let state = mock.state();
+        (state.cancelled.clone(), state.checks[..1].to_vec())
+    };
+    assert_eq!(cancelled, first_check);
 
     runtime.block_on(async {
         let pending = options(false, action, 30);

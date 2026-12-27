@@ -277,7 +277,15 @@ fn class<'local>(env: &mut Env<'local>, name: &str) -> Result<JClass<'local>, Fa
             &[JValue::Object(&bytes)],
         )?
         .l()?;
-    let parent = JObject::null();
+    // why: with no parent, Android 8 cannot resolve a framework superclass for a loader of this kind.
+    let parent = env
+        .call_static_method(
+            jni_str!("java/lang/ClassLoader"),
+            jni_str!("getSystemClassLoader"),
+            jni_sig!("()Ljava/lang/ClassLoader;"),
+            &[],
+        )?
+        .l()?;
     let loader = env.new_object(
         jni_str!("dalvik/system/InMemoryDexClassLoader"),
         jni_sig!("(Ljava/nio/ByteBuffer;Ljava/lang/ClassLoader;)V"),
