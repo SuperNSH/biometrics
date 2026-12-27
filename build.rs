@@ -1,10 +1,28 @@
-use std::{env, fs, path::PathBuf};
+use std::{
+    env, fs,
+    path::{Path, PathBuf},
+};
 
 const SOURCES: [&str; 2] = ["PromptCallback", "FingerprintCallback"];
 
+fn compile(class_path: &[&Path], into: &Path, sources: &[String]) {
+    let mut javac = android_build::JavaBuild::new();
+    for entry in class_path {
+        javac.class_path(entry);
+    }
+    javac.classes_out_dir(into);
+    for source in sources {
+        javac.file(source);
+    }
+    assert!(
+        javac.compile().expect("javac runs").success(),
+        "javac failed"
+    );
+}
+
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
-    println!("cargo:rerun-if-changed=android/java");
+    println!("cargo:rerun-if-changed=android");
     if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("android") {
         return;
     }
@@ -14,15 +32,15 @@ fn main() {
     fs::create_dir_all(&classes).expect("the output directory is writable");
 
     let android = android_build::android_jar(None).expect("the Android SDK has an android.jar");
-    let mut javac = android_build::JavaBuild::new();
-    javac.class_path(&android).classes_out_dir(&classes);
-    for name in SOURCES {
-        javac.file(format!("android/java/dev/supernsh/biometrics/{name}.java"));
-    }
-    assert!(
-        javac.compile().expect("javac runs").success(),
-        "javac failed"
+    // why: android.jar of API 38 no longer lists FingerprintManager, which Android 8 still needs.
+    let stubs = out.join("stubs");
+    compile(
+        &[&android],
+        &stubs,
+        &["android/stubs/android/hardware/fingerprint/FingerprintManager.java".to_owned()],
     );
+    let sources = SOURCES.map(|name| format!("android/java/dev/supernsh/biometrics/{name}.java"));
+    compile(&[&android, &stubs], &classes, &sources);
 
     let built = classes.join("dev/supernsh/biometrics");
     let compiled: Vec<_> = fs::read_dir(&built)

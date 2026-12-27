@@ -24,12 +24,15 @@ use windows::{
                 IUserConsentVerifierInterop, RO_INIT_MULTITHREADED, RoInitialize, RoUninitialize,
             },
         },
-        UI::WindowsAndMessaging::{
-            EnumWindows, GW_OWNER, GetDesktopWindow, GetForegroundWindow, GetWindow,
-            GetWindowThreadProcessId, IsWindowVisible,
+        UI::{
+            Shell::ShellExecuteW,
+            WindowsAndMessaging::{
+                EnumWindows, GW_OWNER, GetDesktopWindow, GetForegroundWindow, GetWindow,
+                GetWindowThreadProcessId, IsWindowVisible, SW_SHOWNORMAL,
+            },
         },
     },
-    core::{BOOL, HSTRING, factory},
+    core::{BOOL, HSTRING, PCWSTR, factory, w},
 };
 use windows_future::{AsyncStatus, IAsyncOperation};
 
