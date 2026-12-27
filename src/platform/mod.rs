@@ -7,8 +7,6 @@ mod codes;
 mod linux;
 #[cfg(not(target_arch = "wasm32"))]
 mod prompt;
-#[cfg(target_os = "android")]
-mod robius;
 #[cfg(not(any(
     target_vendor = "apple",
     target_os = "android",

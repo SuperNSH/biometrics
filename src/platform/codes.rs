@@ -101,6 +101,35 @@ pub(crate) fn fprintd_error(name: &str) -> BiometricsError {
     BiometricsError::new(kind)
 }
 
+pub(crate) fn android(code: i32) -> Answer {
+    let kind = match code {
+        0 => return Ok(true),
+        1 | 12 => ErrorKind::NotAvailable,
+        3 => ErrorKind::Timeout,
+        5 | 10 | 13 => ErrorKind::Cancelled,
+        7 => ErrorKind::LockedOut,
+        9 => ErrorKind::PermanentlyLockedOut,
+        11 => ErrorKind::NotEnrolled,
+        14 => ErrorKind::PasscodeNotSet,
+        _ => ErrorKind::Backend,
+    };
+    fail(kind, i64::from(code))
+}
+
+pub(crate) fn android_interrupted(code: i32) -> bool {
+    code == 5
+}
+
+pub(crate) fn android_can_authenticate(code: i32) -> Result<(), BiometricsError> {
+    let kind = match code {
+        0 => return Ok(()),
+        11 => ErrorKind::NotEnrolled,
+        -2 | 1 | 12 | 15 => ErrorKind::NotAvailable,
+        _ => ErrorKind::Backend,
+    };
+    Err(BiometricsError::new(kind).with_status(i64::from(code)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -173,6 +202,32 @@ mod tests {
             fprintd_error("net.reactivated.Fprint.Error.AlreadyInUse").kind(),
             ErrorKind::InProgress
         );
+    }
+
+    #[test]
+    fn each_android_error_maps_to_one_code() {
+        let cases = [
+            (0, Ok(true)),
+            (1, Err(ErrorKind::NotAvailable)),
+            (2, Err(ErrorKind::Backend)),
+            (3, Err(ErrorKind::Timeout)),
+            (5, Err(ErrorKind::Cancelled)),
+            (7, Err(ErrorKind::LockedOut)),
+            (9, Err(ErrorKind::PermanentlyLockedOut)),
+            (10, Err(ErrorKind::Cancelled)),
+            (11, Err(ErrorKind::NotEnrolled)),
+            (12, Err(ErrorKind::NotAvailable)),
+            (13, Err(ErrorKind::Cancelled)),
+            (14, Err(ErrorKind::PasscodeNotSet)),
+        ];
+        for (code, expected) in cases {
+            assert_eq!(kind(android(code)), expected, "code {code}");
+        }
+        assert!(android_interrupted(5) && !android_interrupted(10));
+        let check = |code| android_can_authenticate(code).map_err(|error| error.kind());
+        assert_eq!(check(0), Ok(()));
+        assert_eq!(check(11), Err(ErrorKind::NotEnrolled));
+        assert_eq!(check(12), Err(ErrorKind::NotAvailable));
     }
 
     #[test]
