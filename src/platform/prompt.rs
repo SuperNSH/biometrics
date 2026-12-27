@@ -261,7 +261,7 @@ mod tests {
             || {
                 attempts += 1;
                 if attempts == 1 {
-                    Attempt::Interrupted(interrupted)
+                    Attempt::Interrupted(interrupted.clone())
                 } else {
                     Attempt::Done(Ok(true))
                 }
@@ -277,7 +277,7 @@ mod tests {
             || true,
             || {
                 attempts += 1;
-                Attempt::Interrupted(interrupted)
+                Attempt::Interrupted(interrupted.clone())
             },
         );
         assert_eq!(kind(answer), Err(ErrorKind::Cancelled));
