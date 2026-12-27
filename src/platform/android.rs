@@ -1,8 +1,4 @@
-use std::{
-    panic::catch_unwind,
-    thread,
-    time::{Duration, Instant},
-};
+use std::{panic::catch_unwind, thread, time::Instant};
 
 use futures_lite::future;
 use jni::{
