@@ -1,6 +1,6 @@
 # nsh-biometrics
 
-Biometric and device-credential authentication for [Native Shell](https://nsh.dev) apps, in Rust and in TSX: Face ID and Touch ID, Android biometrics, Windows Hello, and the Linux desktop's own prompt through polkit. The names follow Flutter's [`local_auth`](https://pub.dev/packages/local_auth), so an app that knows `local_auth` knows this one. The native work builds on [`robius-authentication`](https://github.com/project-robius/robius).
+Biometric and device-credential authentication for [Native Shell](https://nsh.dev) apps, in Rust and in TSX: Face ID and Touch ID, Android biometrics, Windows Hello, and the Linux desktop's own prompt through polkit. The names follow Flutter's [`local_auth`](https://pub.dev/packages/local_auth), so an app that knows `local_auth` knows this one.
 
 What it does:
 
@@ -62,7 +62,7 @@ async fn unlock(auth: &LocalAuth) -> Result<bool, BiometricsError> {
 }
 ```
 
-Match on `error.code()` for the cases an app handles, such as `ERR_BIOMETRICS_NOT_ENROLLED` or `ERR_BIOMETRICS_CANCELLED`.
+Match on `error.code()` for the cases an app handles, such as `ERR_BIOMETRICS_NOT_ENROLLED` or `ERR_BIOMETRICS_CANCELLED`. Where the platform gave its own error number, `status` has it.
 
 For a reactive screen, read availability with `use_biometric_availability()` inside a component. A binding on its `state()` runs again only when the answer changes.
 
@@ -120,57 +120,54 @@ mount(App);
 
 ## Platforms
 
-| Platform | Prompt | Availability | Status |
-|---|---|---|---|
-| iOS, macOS | robius-authentication, through `LAContext` | `LAContext.canEvaluatePolicy` and `biometryType` | Builds in CI. The prompt is not shown in CI |
-| Android | robius-authentication `BiometricPrompt` (API 28+) | `BiometricManager.canAuthenticate`, `KeyguardManager.isDeviceSecure` | Builds in CI. Needs `USE_BIOMETRIC` in the manifest; see below |
-| Windows | robius-authentication (Windows Hello) | `UserConsentVerifier.CheckAvailabilityAsync` | Builds and tests in CI |
-| Linux | robius-authentication (polkit) | polkit's authority, and fprintd's enrolled fingers over D-Bus | Builds and tests in CI. Needs a `polkit_action_id` and an installed policy file |
-| Web | none: `authenticate` returns `ERR_BIOMETRICS_NOT_AVAILABLE` | Nothing: the web is an unsupported target | Builds in CI. The page has no API that verifies the user; WebAuthn is the web's way, and an app that wants it calls it directly |
+| Platform | `authenticate` | With `biometricOnly` |
+|---|---|---|
+| iOS, macOS | `LAContext`, with the passcode as fallback | `LAContext`, biometrics only |
+| Android 9 and later | `BiometricPrompt`, with the screen lock as fallback | `BiometricPrompt` |
+| Android 8 | the system's screen-lock check | the fingerprint reader, with the reason in a toast |
+| Windows | Windows Hello, which accepts the Hello PIN | the fingerprint reader, with no dialog |
+| Linux | polkit, which often asks for the password | fprintd's fingerprint check, with no dialog |
+| Web | `ERR_BIOMETRICS_NOT_AVAILABLE` | the same |
+
+`biometricOnly` is never passed by a passcode, PIN or password. Builds and passes tests in CI. Not yet tried on a real device.
 
 Limits:
 
-- **Cancel does not dismiss the system prompt.** robius-authentication has no cancel. `stopAuthentication` and a dropped call resolve at once with `ERR_BIOMETRICS_CANCELLED`, but the system prompt stays until the user answers it. A new call gets `ERR_BIOMETRICS_IN_PROGRESS` until then. A `timeout` is the one exception: it force-frees the gate.
-- **A `timeout` frees the gate but not the screen.** `timeout` on `AuthOptions` (`timeoutMs` in TSX) resolves the call with `ERR_BIOMETRICS_TIMEOUT` when the duration passes, and the gate frees for the next call. The first prompt is still on screen, so a newer prompt can stack over it. That trade is why it is off by default.
-- **Android `USE_BIOMETRIC` and iOS `NSFaceIDUsageDescription` are declared by the crate.** `[package.metadata.nsh]` in `Cargo.toml` adds `android.permission.USE_BIOMETRIC` on Android and a default `NSFaceIDUsageDescription` on iOS when NSH packages the app. Set `ios.infoPlist.NSFaceIDUsageDescription` in your app's `nsh.json` to override the wording (as `examples/demo/nsh.json` does).
-- **Some options are accepted and not applied.** `sensitiveTransaction`, `stickyAuth`, the Android negative button, and Apple's fallback and cancel titles. `docs/parity.md` lists them.
-- **Permanent lockout is reported as a lockout.** `ERR_BIOMETRICS_PERMANENTLY_LOCKED_OUT` exists, but robius-authentication does not report that state separately.
-- **The web is an unsupported target.** Every availability answer is `false` and `authenticate` rejects with `ERR_BIOMETRICS_NOT_AVAILABLE`. The page has no API that verifies the user: WebAuthn is a ceremony bound to an origin and a registered credential, not a prompt a library can call, so an app that wants it uses it directly.
-- **Windows reports `["strong"]`, not a sensor list.** With Windows Hello available, `getAvailableBiometrics` reports `["strong"]` even on a PIN-only device: `UserConsentVerifier` gives one answer for the device and cannot say which sensors back it. An app must not render 'fingerprint or face available' from it.
+- **Linux** without `biometricOnly` needs `polkitActionId`, an action in a policy file the app installs in `/usr/share/polkit-1/actions/`, as `examples/demo/dev.supernsh.biometrics.demo.policy` is. polkit shows that file's message, not the reason: only privileged callers [may replace it](https://www.freedesktop.org/software/polkit/docs/latest/eggdbus-interface-org.freedesktop.PolicyKit1.Authority.html). `canCheckBiometrics` does not mean the prompt will ask for a finger; the system's PAM setup decides.
+- **Dialogs with no text.** Windows and Linux show no dialog with `biometricOnly`, so the app says "touch the sensor" itself.
+- **Android 8 and 9 screen-lock check.** No call closes it: `stopAuthentication` and a timeout resolve the call, and the screen stays.
+- **Android sensor kinds** are the sensors the device has, because Android [does not say which one is enrolled](https://developer.android.com/reference/android/hardware/biometrics/BiometricManager). Below Android 11 the strength is `weak`.
+- **Windows with only a face or iris** fails `biometricOnly` with `ERR_BIOMETRICS_NOT_AVAILABLE`.
+- **Options.** `title`, `subtitle`, `negativeButton`, `biometricStrength` and `sensitiveTransaction` are for Android, `fallbackTitle` and `cancelTitle` for Apple. `stickyAuth` works on Apple and Android. `useErrorDialogs` opens the system settings when nothing is enrolled, on Android, Windows and macOS.
+- **The crate declares** `USE_BIOMETRIC` and `USE_FINGERPRINT` on Android and a default `NSFaceIDUsageDescription` on iOS. Set your own wording under `ios.infoPlist` in `nsh.json`, as `examples/demo/nsh.json` does.
+- **The web is an unsupported target.** WebAuthn is bound to an origin and a registered credential, so an app that wants it calls it directly.
 
 ## The crates it reuses, and why
 
-- [`robius-authentication`](https://crates.io/crates/robius-authentication) 0.3.1 is the prompt on four platforms. Project Robius maintains it, and it does what the prompt needs, so the library does not reimplement it.
-- [`objc2-local-authentication`](https://crates.io/crates/objc2-local-authentication) 0.3.2 makes the Apple availability calls, which robius-authentication does not expose.
-- [`jni`](https://crates.io/crates/jni) 0.22.4 and [`ndk-context`](https://crates.io/crates/ndk-context) 0.1.1 make the Android availability calls over JNI, and provide the VM and application context that robius reads.
-- [`windows`](https://crates.io/crates/windows) 0.62.2 makes the Windows Hello availability call.
-- [`zbus`](https://crates.io/crates/zbus) 6.2.1 and [`zbus_polkit`](https://crates.io/crates/zbus_polkit) 6.0.0 make the polkit and fprintd queries over D-Bus.
+- [`objc2-local-authentication`](https://crates.io/crates/objc2-local-authentication) 0.3.2 is Apple's `LAContext`.
+- [`jni`](https://crates.io/crates/jni) 0.22.4 and [`ndk-context`](https://crates.io/crates/ndk-context) 0.1.1 make the Android calls over JNI.
+- [`windows`](https://crates.io/crates/windows) 0.62.2 makes the Windows Hello and Biometric Framework calls.
+- [`zbus`](https://crates.io/crates/zbus) 6.2.1 and [`zbus_polkit`](https://crates.io/crates/zbus_polkit) 6.0.0 talk to polkit and fprintd over D-Bus.
 - [`tokio`](https://crates.io/crates/tokio), with its `sync` and `time` features, provides the one-shot channel that resolves a call and the timer behind `timeout`.
 - [`thiserror`](https://crates.io/crates/thiserror) 2.0.21 derives the error's `Display`.
 - `nsh-core`, `nsh-engine` and `nsh-testing` 0.11.1 provide NSH's reactivity, `#[native_module]` and the headless test driver.
 
-Flutter's `local_auth` set the API, and `tauri-plugin-biometry` was the reference for each platform's availability check. `nsh-secure-storage` set the layout, the error codes and the CI.
+Flutter's `local_auth` set the API. `nsh-secure-storage` set the layout, the error codes and the CI.
 
 ## What CI does, and what it does not
 
 CI runs on every push to `master` and on pull requests. Every job runs on GitHub's runners.
 
 - **Format**: `cargo fmt --check` for the root crate and `examples/rust-app`.
-- **Rust** on Linux, macOS and Windows: Clippy with `-D warnings` over all targets and the test suite for `nsh-biometrics` and `examples/rust-app`. The tests use the fake backend and NSH's headless engine. The macOS job also runs Clippy for iOS and the iOS simulator.
+- **Rust** on Linux, macOS and Windows: Clippy with `-D warnings` over all targets and the test suite for `nsh-biometrics` and `examples/rust-app`. The tests use the fake backend and NSH's headless engine, and run the real platform code where the runner can. The macOS job also runs Clippy for iOS and the iOS simulator.
 - **Package**: `scripts/publish-crates.sh verify` and `scripts/check-nsh-add.sh`, which installs the packaged `.crate` into a fresh TSX app with `nsh add --path` and checks all three exports.
 - **Cross-check** for Android and wasm: Clippy for each target, which compiles each platform's code.
+- **Real services**: polkit on Linux, and the app in `tests/device` on Android emulators (API 27, 30, 34) with a virtual fingerprint and on the iOS simulator with Touch ID.
 - **TypeScript**: `nsh check`, `nsh build` with no warnings, and `nsh test` in `examples/tsx-app`, plus `nsh check` in `examples/demo`.
 - **Demo**, on `master` only: NSH 0.11.1 is installed with its official installer, `examples/demo` is packaged for macOS, Linux and Windows, each on both x86_64 and arm64, plus the iOS simulator, Android and the web, and the `latest` release is replaced with those nine builds (the downloads in [Try the demo](#try-the-demo)). The Apple builds are added once GitHub has a free Mac; until then the release keeps the previous ones.
 - **Pages**, on `master` only: the demo's web build is deployed to GitHub Pages at https://supernsh.github.io/biometrics/, from the same artifact the release takes.
 
-CI does **not**:
-
-- show a system prompt on any platform;
-- have a fingerprint reader, a face camera, an Apple Watch, a Windows Hello sensor, or a polkit authentication agent;
-- run the Android build on a device or an emulator, or the iOS build on a simulator with an enrolled biometric;
-- check that a permission such as `USE_BIOMETRIC` is in an app's manifest.
-
-**No real prompt has been shown by this code, and it has not been run on a real device.** The tests check what the library passes to the platform and how it answers to scripted results. What a sensor does is the platform's behaviour, and it has not been seen here.
+CI has no real sensor and no Windows Hello, and no prompt has been seen on a real device.
 
 ## Development
 

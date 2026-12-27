@@ -180,11 +180,11 @@ fn the_linux_backend_against_a_mock_system_bus() {
             .serve_at(
                 "/org/freedesktop/PolicyKit1/Authority",
                 Authority(mock.clone()),
-            )?
-            .serve_at("/net/reactivated/Fprint/Manager", Manager)?
-            .serve_at("/net/reactivated/Fprint/Device/0", Device(mock.clone()))?
-            .name("org.freedesktop.PolicyKit1")?
-            .name("net.reactivated.Fprint")?
+            )
+            .serve_at("/net/reactivated/Fprint/Manager", Manager)
+            .serve_at("/net/reactivated/Fprint/Device/0", Device(mock.clone()))
+            .name("org.freedesktop.PolicyKit1")
+            .name("net.reactivated.Fprint")
             .build()
             .await?;
         zbus::Result::Ok(connection)
