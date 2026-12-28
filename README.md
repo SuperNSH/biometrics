@@ -48,7 +48,7 @@ Add the crate to `Cargo.toml`:
 
 ```toml
 [dependencies]
-nsh-biometrics = "0.5"
+nsh-biometrics = "0.6"
 ```
 
 ```rust
