@@ -19,7 +19,7 @@ In the app's directory:
 nsh add nsh-biometrics
 ```
 
-Needs NSH 0.11.1 or later.
+Needs NSH 0.12.0 or later.
 
 The TSX imports are `nsh-biometrics`, `nsh-biometrics/rust` and `nsh-biometrics/memory`.
 
@@ -150,7 +150,7 @@ Limits:
 - [`zbus`](https://crates.io/crates/zbus) 6.2.1 and [`zbus_polkit`](https://crates.io/crates/zbus_polkit) 6.0.0 talk to polkit and fprintd over D-Bus.
 - [`tokio`](https://crates.io/crates/tokio), with its `sync` and `time` features, provides the one-shot channel that resolves a call and the timer behind `timeout`.
 - [`thiserror`](https://crates.io/crates/thiserror) 2.0.21 derives the error's `Display`.
-- `nsh-core`, `nsh-engine` and `nsh-testing` 0.11.1 provide NSH's reactivity, `#[native_module]` and the headless test driver.
+- `nsh-core`, `nsh-engine` and `nsh-testing` 0.12.0 provide NSH's reactivity, `#[native_module]` and the headless test driver.
 
 Flutter's `local_auth` set the API. `nsh-secure-storage` set the layout, the error codes and the CI.
 
@@ -164,7 +164,7 @@ CI runs on every push to `master` and on pull requests. Every job runs on GitHub
 - **Cross-check** for Android and wasm: Clippy for each target, which compiles each platform's code.
 - **Real services**: polkit on Linux, and the app in `tests/device` on Android emulators (API 27, 30, 34) with a virtual fingerprint and on the iOS simulator with Touch ID.
 - **TypeScript**: `nsh check`, `nsh build` with no warnings, and `nsh test` in `examples/tsx-app`, plus `nsh check` in `examples/demo`.
-- **Demo**, on `master` only: NSH 0.11.1 is installed with its official installer, `examples/demo` is packaged for macOS, Linux and Windows, each on both x86_64 and arm64, plus the iOS simulator, Android and the web, and the `latest` release is replaced with those nine builds (the downloads in [Try the demo](#try-the-demo)). The Apple builds are added once GitHub has a free Mac; until then the release keeps the previous ones.
+- **Demo**, on `master` only: NSH 0.12.0 is installed with its official installer, `examples/demo` is packaged for macOS, Linux and Windows, each on both x86_64 and arm64, plus the iOS simulator, Android and the web, and the `latest` release is replaced with those nine builds (the downloads in [Try the demo](#try-the-demo)). The Apple builds are added once GitHub has a free Mac; until then the release keeps the previous ones.
 - **Pages**, on `master` only: the demo's web build is deployed to GitHub Pages at https://supernsh.github.io/biometrics/, from the same artifact the release takes.
 
 CI has no real sensor and no Windows Hello, and no prompt has been seen on a real device.
